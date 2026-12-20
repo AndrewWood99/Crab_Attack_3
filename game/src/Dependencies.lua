@@ -1,0 +1,23 @@
+--[[
+    Crab Attack 3
+
+    -- Dependencies --
+
+    Every library, class, and state the game uses is required here, so
+    main.lua only needs one require. Add new files to this list as they
+    are created.
+]]
+
+-- libraries
+push = require 'lib/push'
+Class = require 'lib/class'
+
+-- global constants
+require 'src/constants'
+
+-- core classes
+require 'src/StateMachine'
+
+-- game states
+require 'src/states/BaseState'
+require 'src/states/TitleState'
