@@ -3,21 +3,27 @@
 
     -- PlayState Class --
 
-    Stage 3: scrolling space background, controllable player ship with
-    always-on auto-fire, swaying placeholder boss with Metal Slug white
-    hit-flash, F1 debug hitbox overlay, and Pause menu (Escape / P).
+    Stage 4: multi-part crab boss with Battle 1/2/3 shot-blocking & pass-through
+    rules, disabled gray filter / break-off states, smooth fire-rate ramp,
+    and component-disabled Firepower (1..5) & Shield pickup drops.
 ]]
 
 PlayState = Class{__includes = BaseState}
 
 function PlayState:enter(params)
     self.background = (params and params.background) or Background()
-    self.player = Player()
+    self.difficulty = gSettings:getDifficulty()
+    self.player = Player(self.difficulty)
     self.boss = Boss()
 
     self.shots = {}
     self.fireTimer = 0
     self.sparks = {}
+
+    -- pickup & progression tracking (stage-independent total disabled count)
+    self.totalPartsDisabled = 0
+    self.shieldDropsThisStage = 0
+    self.activePickup = nil
 
     self.debugMode = false
     self.playerTouchingBoss = false
@@ -63,6 +69,41 @@ function PlayState:enter(params)
     end)
 end
 
+function PlayState:canDropShield()
+    if self.player.hasShield then return false end
+    if self.difficulty == 'Veteran' or self.difficulty == 'Free Play' then
+        return false
+    end
+    if self.difficulty == 'Hard' and self.shieldDropsThisStage >= 1 then
+        return false
+    end
+    return true
+end
+
+function PlayState:onPartDisabled(part)
+    self.totalPartsDisabled = self.totalPartsDisabled + 1
+
+    -- max 1 pickup on screen at a time
+    if self.activePickup ~= nil then
+        return
+    end
+
+    local cx, cy = part:getCenter(self.boss.x, self.boss.y, self.boss.scale)
+    local targetShotLevel = math.min(MAX_SHOT_LEVEL, 1 + math.floor(self.totalPartsDisabled / 2))
+
+    if self.player.shotLevel < targetShotLevel then
+        self.activePickup = Pickup(cx, cy, 'firepower')
+    elseif self:canDropShield() then
+        self.activePickup = Pickup(cx, cy, 'shield')
+        self.shieldDropsThisStage = self.shieldDropsThisStage + 1
+    end
+end
+
+function PlayState:switchBattleStage(battleNum)
+    self.boss:setBattleStage(battleNum)
+    self.shieldDropsThisStage = 0
+end
+
 function PlayState:update(dt)
     if love.keyboard.wasPressed('f1') then
         self.debugMode = not self.debugMode
@@ -87,35 +128,73 @@ function PlayState:update(dt)
         return
     end
 
+    -- F1 debug shortcuts for testing Battle 1/2/3 rules and shield drops
+    if self.debugMode then
+        if love.keyboard.wasPressed('1') then
+            self:switchBattleStage(1)
+        elseif love.keyboard.wasPressed('2') then
+            self:switchBattleStage(2)
+        elseif love.keyboard.wasPressed('3') then
+            self:switchBattleStage(3)
+        elseif love.keyboard.wasPressed('b') then
+            -- break/restore shield for testing shield drops
+            if not self.player.isFreePlay then
+                self.player.hasShield = not self.player.hasShield
+            end
+        end
+    end
+
     self.background:update(dt)
     self.player:update(dt)
     self.boss:update(dt)
 
-    -- always-on auto-fire straight ahead
+    -- always-on auto-fire straight ahead (1..5 streams)
     self.fireTimer = self.fireTimer + dt
     while self.fireTimer >= PLAYER_FIRE_INTERVAL do
         self.fireTimer = self.fireTimer - PLAYER_FIRE_INTERVAL
-        local mx, my = self.player:getMuzzlePosition()
-        table.insert(self.shots, Shot(mx, my, SHOT_DAMAGE))
+        local newShots = self.player:createShots()
+        for _, s in ipairs(newShots) do
+            table.insert(self.shots, s)
+        end
     end
 
-    -- update player shots and check collisions against boss
+    -- update player shots and check collisions against boss parts
     for i = #self.shots, 1, -1 do
         local shot = self.shots[i]
         shot:update(dt)
 
-        if self.boss:collidesShot(shot) then
-            self.boss:takeHit(shot.damage)
+        local hit, damaged, justDisabledPart = self.boss:handleShot(shot)
+        if hit then
             table.insert(self.sparks, {
                 x = shot.x + shot.width / 2,
                 y = shot.y,
-                timer = 0.08
+                timer = 0.08,
+                glancing = not damaged
             })
             shot.remove = true
+
+            if justDisabledPart then
+                self:onPartDisabled(justDisabledPart)
+            end
         end
 
         if shot.remove then
             table.remove(self.shots, i)
+        end
+    end
+
+    -- update active pickup (max 1 on screen at a time)
+    if self.activePickup then
+        self.activePickup:update(dt)
+        if self.activePickup:collidesPlayer(self.player) then
+            if self.activePickup.kind == 'firepower' then
+                self.player:upgradeFirepower()
+            else
+                self.player:grantShield()
+            end
+            self.activePickup = nil
+        elseif self.activePickup.remove then
+            self.activePickup = nil
         end
     end
 
@@ -139,12 +218,21 @@ function PlayState:render()
         shot:render()
     end
 
-    -- brief impact sparks
+    if self.activePickup then
+        self.activePickup:render()
+    end
+
+    -- brief impact sparks (orange on damage, muted gray-blue on glancing non-damageable hit)
     for _, spark in ipairs(self.sparks) do
-        love.graphics.setColor(1, 0.9, 0.4, 1)
-        love.graphics.circle('fill', spark.x, spark.y, 7)
-        love.graphics.setColor(1, 0.45, 0.15, 1)
-        love.graphics.circle('line', spark.x, spark.y, 9)
+        if spark.glancing then
+            love.graphics.setColor(0.7, 0.78, 0.88, 0.8)
+            love.graphics.circle('fill', spark.x, spark.y, 4)
+        else
+            love.graphics.setColor(1, 0.88, 0.35, 1)
+            love.graphics.circle('fill', spark.x, spark.y, 6)
+            love.graphics.setColor(1, 0.45, 0.12, 1)
+            love.graphics.circle('line', spark.x, spark.y, 8)
+        end
     end
     love.graphics.setColor(1, 1, 1, 1)
 
@@ -158,16 +246,25 @@ function PlayState:render()
         end
         self.player:renderDebug(self.playerTouchingBoss)
 
-        love.graphics.setColor(0, 0, 0, 0.65)
-        love.graphics.rectangle('fill', 12, 12, 300, 118, 8, 8)
+        local disabled, total = self.boss:getDisabledCount()
+        love.graphics.setColor(0, 0, 0, 0.72)
+        love.graphics.rectangle('fill', 12, 12, 345, 195, 8, 8)
         love.graphics.setFont(gFonts['body'])
         love.graphics.setColor(0.35, 1, 0.5, 1)
         love.graphics.print(
             string.format(
-                'DEBUG [F1]\nFPS: %d  |  Shots: %d\nBoss Hits: %d\nBoss Contact: %s',
+                'DEBUG [F1]  |  FPS: %d\n' ..
+                'Battle: %d (keys 1/2/3)\n' ..
+                'Parts Disabled: %d/%d (total %d)\n' ..
+                'Fire Rate Mult: %.2fx\n' ..
+                'Shot Level: %d/5  |  Shield: %s (B)\n' ..
+                'Boss Contact: %s',
                 love.timer.getFPS(),
-                #self.shots,
-                self.boss.hitsTaken,
+                self.boss.battleStage,
+                disabled, total, self.totalPartsDisabled,
+                self.boss.fireRateMultiplier,
+                self.player.shotLevel,
+                self.player.hasShield and 'ON' or 'off',
                 self.playerTouchingBoss and 'YES' or 'no'
             ),
             22, 20

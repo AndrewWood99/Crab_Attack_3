@@ -46,8 +46,29 @@ function love.load()
         ['background'] = love.graphics.newImage('graphics/background.png'),
         ['player'] = love.graphics.newImage('graphics/player.png'),
         ['shot'] = love.graphics.newImage('graphics/shot.png'),
-        ['logo'] = love.graphics.newImage('graphics/logo.png')
+        ['logo'] = love.graphics.newImage('graphics/logo.png'),
+        ['boss_body'] = love.graphics.newImage('graphics/boss/Body.png'),
+        ['boss_bottom'] = love.graphics.newImage('graphics/boss/Bottom.png'),
+        ['boss_left_arm'] = love.graphics.newImage('graphics/boss/LeftArm.png'),
+        ['boss_left_hand'] = love.graphics.newImage('graphics/boss/LeftHand.png'),
+        ['boss_right_arm'] = love.graphics.newImage('graphics/boss/RightArm.png'),
+        ['boss_right_hand'] = love.graphics.newImage('graphics/boss/RightHand.png'),
+        ['boss_lights'] = {}
     }
+
+    for i = 1, 20 do
+        gTextures['boss_lights'][i] = love.graphics.newImage('graphics/boss/lights/' .. i .. '.png')
+    end
+
+    -- tiny Metal Slug 3 translucent orange hit-flash shader (blends opaque pixels toward orange)
+    local ok, shader = pcall(love.graphics.newShader, [[
+        vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen_coords) {
+            vec4 px = Texel(tex, uv) * color;
+            vec3 orange = vec3(1.0, 0.5, 0.08);
+            return vec4(mix(px.rgb, orange, 0.55), px.a);
+        }
+    ]])
+    gFlashShader = ok and shader or nil
 
     gSounds = {
         ['title_music'] = love.audio.newSource('music/title.mp3', 'stream')
