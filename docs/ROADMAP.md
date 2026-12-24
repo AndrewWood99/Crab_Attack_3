@@ -4,9 +4,9 @@ Each stage is small, ends in something playable, gets reviewed by Andrew, and is
 
 | # | Stage | Playable result | Status |
 |---|---|---|---|
-| 0 | **Design sessions (no code)** | `docs/DESIGN.md` & `docs/ROADMAP.md` agreed | ✅ In review |
+| 0 | **Design sessions (no code)** | `docs/DESIGN.md` & `docs/ROADMAP.md` agreed | ✅ Done (`stage-00-design`) |
 | 1 | **Repo restructure + archive + docs** | Old builds archived; `game/` opens placeholder title screen | ✅ Done (`stage-01-restructure`) |
-| 2 | **3:4 Portrait Skeleton & Menus** | `960×1280` 3:4 portrait w/ black sidebars; scrolling space background; Arrow/WASD ship movement (`dt`); Title screen (`Start`, `Difficulty`, `Volume/Controls`, `Details`, `About`, `Quit`) w/ keyboard + mouse; Pause menu | |
+| 2 | **3:4 Portrait Skeleton & Menus** | `960×1280` 3:4 portrait w/ black sidebars; scrolling space background; Arrow/WASD ship movement (`dt`); Title screen (`Start`, `Difficulty`, `Volume/Controls`, `Details`, `About`, `Quit`) w/ keyboard + mouse; Pause menu | ✅ In review |
 | 3 | **Auto-Fire, Placeholder Boss & Hitboxes** | Always-on auto-fire; swaying placeholder crab; circular cockpit hitbox + `F1` debug overlay; Metal Slug hit-flash | |
 | 4 | **Boss Parts, Shot Rules & Pickups** | Multi-part crab w/ pass-through vs. blocking rules, disabled gray-filter state, smooth fire-rate ramp, and the 2/4/6/8/10 Firepower (1→5) + Shield drop system | |
 | 5 | **Difficulties, Health, Death & Continue** | All 5 difficulties (Free Play → Veteran), Easy hull-damage thirds filter, Blue/Purple shield outline, boss contact damage, death drift + music slowdown + Game Over menu, and beat-synced Continue respawn (`3, 2, 1, GO!`) | |
@@ -22,5 +22,6 @@ Each stage is small, ends in something playable, gets reviewed by Andrew, and is
 - Libraries stay minimal (`class`, `push`). Anything new is discussed first.
 - One class per file, Breakout style. Classes own their data, and states pass data through `gStateMachine:change(name, params)` instead of using loose globals.
 - Movement and timers always use `dt`. Assets load once (in `love.load`), never every frame.
+- **Resolution-independent mechanics:** Never hardcode pixel coordinates or assume a fixed resolution/aspect ratio for gameplay mechanics (spawns, bounds, swipes, sway ranges). Express them relative to `VIRTUAL_WIDTH`, `VIRTUAL_HEIGHT`, and scale constants so we can freely adjust framing later.
 - Small, readable changes. Delete dead code instead of commenting it out (git keeps history).
 - `docs/DESIGN.md` is the source of truth.
