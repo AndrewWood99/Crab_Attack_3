@@ -47,6 +47,7 @@ DEATH_MIN_PITCH = 0.15          -- lowest pitch before stopping
 CONTINUE_SPINUP_DURATION = 2.0  -- seconds for reverse music spin-up to 100% speed
 CONTINUE_GO_IFRAMES = 1.0       -- continuing invincibility after GO! (Continue only, not Pause)
 BATTLE_BPM = 200                -- 32 primary beats per 9.60s First Crab Battle loop (0.30s/beat)
+RESUME_SYNC_OFFSET = 0.0        -- optional audio-visual sync nudge in seconds (adjustable via [ / ] in F1 debug)
 
 -- boss sizing & sway (resolution-independent ratios based on native 773x602 crab art)
 BOSS_NATIVE_WIDTH = 773

@@ -181,8 +181,11 @@ end
 
 --[[
     Starts the reverse music spin-up from the tail of the looping battle track
-    so that 100% speed hits 3 beats before the loop boundary (3 -> 2 -> 1), and
-    GO! lands right on the exact loop restart downbeat (pos = 0).
+    so 100% speed is reached cleanly just before 3 beats remain, then:
+      remaining <= 3*beatDur -> '3'
+      remaining <= 2*beatDur -> '2'
+      remaining <= 1*beatDur -> '1'
+      loop wrap (pos = 0.0)  -> 'GO!'
 ]]
 function PlayState:startLoopSyncedSpinup()
     self.resumeTimer = 0
@@ -196,15 +199,17 @@ function PlayState:startLoopSyncedSpinup()
         local beatDur = self.beatDuration
         -- average pitch during linear spin-up from DEATH_MIN_PITCH to 1.0
         local spinupAudioAdvance = CONTINUE_SPINUP_DURATION * ((DEATH_MIN_PITCH + 1.0) / 2)
-        -- land at (dur - 3 * beatDur) when spin-up finishes -> 3, 2, 1, then GO! on loop wrap
-        local startPos = (dur - 3 * beatDur - spinupAudioAdvance) % dur
+        -- 0.5-beat cushion before '3' ensures 100% speed is locked before '3' appears,
+        -- so '3', '2', '1' each last an exact single beat
+        local startPos = (dur - 3.5 * beatDur - spinupAudioAdvance) % dur
 
         music:stop()
-        music:seek(startPos)
         music:setPitch(DEATH_MIN_PITCH)
         music:setVolume(gSettings:getMusicVolume())
         music:play()
+        music:seek(startPos)
         self.lastMusicPos = startPos
+        self.resumeWrapped = false
     end
 end
 
@@ -403,38 +408,46 @@ function PlayState:updateResumeSpinup(dt, isContinue)
                 self.lastMusicPos = music:tell()
             end
             self.resumeSubphase = 'countdown'
-            self.countdownLabel = '3'
+            self.countdownLabel = nil -- wait for exact 3-beat mark before showing '3'
         end
         return
     end
 
     -- At 100% speed on the final 3 beats of the track:
-    -- 3 beats left -> '3', 2 beats left -> '2', 1 beat left -> '1', loop wrap (0.0) -> 'GO!'
+    -- remaining <= 3*beat -> '3', <= 2*beat -> '2', <= 1*beat -> '1', <= 0 (wrap) -> 'GO!'
     if music then
         music:setPitch(1.0)
         music:setVolume(gSettings:getMusicVolume())
         local dur = music:getDuration() or 9.6
         local pos = music:tell()
-        local wrapped = (pos < self.lastMusicPos - 1.0)
+        if pos < self.lastMusicPos - 1.0 then
+            self.resumeWrapped = true
+        end
         self.lastMusicPos = pos
 
-        if wrapped then
-            -- exact loop boundary downbeat -> GO!
+        -- signed time remaining until the (optionally nudged) loop downbeat
+        local remaining
+        if self.resumeWrapped then
+            remaining = -pos + RESUME_SYNC_OFFSET
+        else
+            remaining = (dur - pos) + RESUME_SYNC_OFFSET
+        end
+
+        if remaining <= 0 then
             self.countdownLabel = nil
             self.goBannerTimer = self.beatDuration -- disappears 1 beat later
             if isContinue then
                 self.player.invulnTimer = CONTINUE_GO_IFRAMES
             end
             self.phase = 'playing'
+        elseif remaining <= self.beatDuration then
+            self.countdownLabel = '1'
+        elseif remaining <= self.beatDuration * 2 then
+            self.countdownLabel = '2'
+        elseif remaining <= self.beatDuration * 3 then
+            self.countdownLabel = '3'
         else
-            local remaining = dur - pos
-            if remaining <= self.beatDuration then
-                self.countdownLabel = '1'
-            elseif remaining <= self.beatDuration * 2 then
-                self.countdownLabel = '2'
-            else
-                self.countdownLabel = '3'
-            end
+            self.countdownLabel = nil
         end
     else
         -- fallback if audio unavailable
@@ -515,6 +528,10 @@ function PlayState:update(dt)
         elseif love.keyboard.wasPressed('h') then
             self:handlePlayerHit()
             if self.phase ~= 'playing' then return end
+        elseif love.keyboard.wasPressed('[') then
+            RESUME_SYNC_OFFSET = RESUME_SYNC_OFFSET - 0.05
+        elseif love.keyboard.wasPressed(']') then
+            RESUME_SYNC_OFFSET = RESUME_SYNC_OFFSET + 0.05
         end
     end
 
