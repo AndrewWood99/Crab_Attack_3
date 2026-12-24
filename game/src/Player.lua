@@ -53,7 +53,37 @@ function Player:update(dt)
     self.y = math.max(-clipY, math.min(VIRTUAL_HEIGHT - self.height + clipY, self.y))
 end
 
+function Player:getHitbox()
+    return self.x + PLAYER_HITBOX_OFFSET_X,
+           self.y + PLAYER_HITBOX_OFFSET_Y,
+           PLAYER_HITBOX_RADIUS
+end
+
+function Player:getMuzzlePosition()
+    return self.x + self.width / 2, self.y
+end
+
 function Player:render()
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(self.image, math.floor(self.x), math.floor(self.y))
+end
+
+function Player:renderDebug(isColliding)
+    local cx, cy, r = self:getHitbox()
+    if isColliding then
+        love.graphics.setColor(1, 0.2, 0.2, 0.45)
+    else
+        love.graphics.setColor(0.2, 1, 0.35, 0.35)
+    end
+    love.graphics.circle('fill', cx, cy, r)
+
+    if isColliding then
+        love.graphics.setColor(1, 0.2, 0.2, 1)
+    else
+        love.graphics.setColor(0.2, 1, 0.35, 1)
+    end
+    love.graphics.setLineWidth(2)
+    love.graphics.circle('line', cx, cy, r)
+    love.graphics.setLineWidth(1)
+    love.graphics.setColor(1, 1, 1, 1)
 end

@@ -45,6 +45,7 @@ function love.load()
     gTextures = {
         ['background'] = love.graphics.newImage('graphics/background.png'),
         ['player'] = love.graphics.newImage('graphics/player.png'),
+        ['shot'] = love.graphics.newImage('graphics/shot.png'),
         ['logo'] = love.graphics.newImage('graphics/logo.png')
     }
 
