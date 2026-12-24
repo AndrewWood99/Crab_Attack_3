@@ -17,7 +17,16 @@ require 'src/constants'
 
 -- core classes
 require 'src/StateMachine'
+require 'src/Settings'
+require 'src/Background'
+require 'src/Player'
+require 'src/MenuUI'
+require 'src/VolumeControlsPanel'
 
 -- game states
 require 'src/states/BaseState'
 require 'src/states/TitleState'
+require 'src/states/VolumeControlsState'
+require 'src/states/DetailsState'
+require 'src/states/AboutState'
+require 'src/states/PlayState'

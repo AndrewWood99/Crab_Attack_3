@@ -27,30 +27,48 @@ function love.load()
 
     love.window.setTitle('Crab Attack 3')
 
-    -- initialize our virtual resolution, which will be rendered within our
-    -- actual window no matter its dimensions
+    -- initialize our 3:4 portrait virtual resolution (960x1280)
     push:setupScreen(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, WINDOW_WIDTH, WINDOW_HEIGHT, {
         vsync = true,
         fullscreen = false,
         resizable = true
     })
 
-    -- global asset tables; filled in as stages add assets
+    -- global asset tables (loaded once)
     gFonts = {
-        ['large'] = love.graphics.newFont(48),
-        ['small'] = love.graphics.newFont(16)
+        ['small'] = love.graphics.newFont('fonts/font.ttf', 22),
+        ['medium'] = love.graphics.newFont('fonts/font.ttf', 30),
+        ['large'] = love.graphics.newFont('fonts/font.ttf', 48)
     }
-    gTextures = {}
-    gSounds = {}
+
+    gTextures = {
+        ['background'] = love.graphics.newImage('graphics/background.png'),
+        ['player'] = love.graphics.newImage('graphics/player.png'),
+        ['logo'] = love.graphics.newImage('graphics/logo.png')
+    }
+
+    gSounds = {
+        ['title_music'] = love.audio.newSource('music/title.mp3', 'stream')
+    }
+    gSounds['title_music']:setLooping(true)
+
+    -- player settings (difficulty + audio volumes)
+    gSettings = Settings()
+    gSettings:applyAudio()
 
     -- the state machine drives every screen in the game
     gStateMachine = StateMachine {
-        ['title'] = function() return TitleState() end
+        ['title'] = function() return TitleState() end,
+        ['volume'] = function() return VolumeControlsState() end,
+        ['details'] = function() return DetailsState() end,
+        ['about'] = function() return AboutState() end,
+        ['play'] = function() return PlayState() end
     }
     gStateMachine:change('title')
 
-    -- table of keys pressed this frame (see love.keyboard.wasPressed)
+    -- tables of keys and mouse buttons pressed this frame
     love.keyboard.keysPressed = {}
+    love.mouse.buttonsPressed = {}
 end
 
 --[[
@@ -62,21 +80,33 @@ end
 
 function love.keypressed(key)
     love.keyboard.keysPressed[key] = true
+
+    if key == 'f11' then
+        push:switchFullscreen()
+    end
+end
+
+function love.mousepressed(x, y, button)
+    love.mouse.buttonsPressed[button] = true
 end
 
 --[[
-    Lets states check for a single key press this frame, since LOVE's
-    love.keypressed callback can't be checked from outside main.lua.
+    Lets states check for a single key or mouse button press this frame.
 ]]
 function love.keyboard.wasPressed(key)
     return love.keyboard.keysPressed[key] == true
 end
 
+function love.mouse.wasPressed(button)
+    return love.mouse.buttonsPressed[button] == true
+end
+
 function love.update(dt)
     gStateMachine:update(dt)
 
-    -- reset the keys pressed this frame
+    -- reset per-frame input tables
     love.keyboard.keysPressed = {}
+    love.mouse.buttonsPressed = {}
 end
 
 function love.draw()
