@@ -19,7 +19,10 @@ local HAND_X =       { 0, 0, 5, 5, 8, 8, 12, 12, 12, 12, 11, 11, 8, 8, 5, 5, 2, 
 local HAND_Y =       { 0, 0, -3, -3, -7, -7, -11, -11, -12, -12, -11, -11, -8, -8, -6, -6, -3, -3, 0, 0 }
 local HAND_ROTATE =  { 0, 0, 1, 1, 0, 0, 0, 0, -2, -2, -2, -2, -3, -3, -3, -3, -2, -2, 0, 0 }
 
-function Boss:init()
+function Boss:init(diffConfig)
+    self.diffConfig = diffConfig or gSettings:getDifficultyConfig()
+    self.hpMult = self.diffConfig.crabHpMult or 1.0
+
     self.scale = (VIRTUAL_WIDTH * BOSS_WIDTH_RATIO) / BOSS_NATIVE_WIDTH
     self.width = BOSS_NATIVE_WIDTH * self.scale
     self.height = BOSS_NATIVE_HEIGHT * self.scale
@@ -41,6 +44,9 @@ function Boss:init()
 end
 
 function Boss:buildParts()
+    local function scaledHp(base)
+        return math.max(1, math.floor(base * self.hpMult + 0.5))
+    end
     -- Hitboxes authored in native 773x602 sprite space (scaled by self.scale automatically)
     self.parts = {
         right_arm = BossPart({
@@ -75,7 +81,7 @@ function Boss:buildParts()
             image = gTextures['boss_right_hand'],
             pivotX = 761,
             pivotY = 320,
-            maxHp = BOSS_PART_HP.right_claw,
+            maxHp = scaledHp(BOSS_PART_HP.right_claw),
             shapes = {
                 { kind = 'circle', x = 700, y = 355, r = 60 },
                 { kind = 'circle', x = 695, y = 415, r = 60 },
@@ -91,7 +97,7 @@ function Boss:buildParts()
             image = gTextures['boss_left_hand'],
             pivotX = 59,
             pivotY = 320,
-            maxHp = BOSS_PART_HP.left_claw,
+            maxHp = scaledHp(BOSS_PART_HP.left_claw),
             shapes = {
                 { kind = 'circle', x = 70, y = 350, r = 50 },
                 { kind = 'circle', x = 72, y = 412, r = 58 },
@@ -106,7 +112,7 @@ function Boss:buildParts()
             image = gTextures['boss_bottom'],
             pivotX = 0,
             pivotY = 0,
-            maxHp = BOSS_PART_HP.bottom,
+            maxHp = scaledHp(BOSS_PART_HP.bottom),
             shapes = {
                 { kind = 'rect', x = 272, y = 355, w = 216, h = 88 },
                 { kind = 'circle', x = 282, y = 410, r = 30 },
@@ -144,7 +150,7 @@ function Boss:buildParts()
             image = nil,
             pivotX = 0,
             pivotY = 0,
-            maxHp = BOSS_PART_HP.left_silo,
+            maxHp = scaledHp(BOSS_PART_HP.left_silo),
             shapes = {
                 { kind = 'rect', x = 138, y = 24, w = 148, h = 68 }
             }
@@ -155,7 +161,7 @@ function Boss:buildParts()
             image = nil,
             pivotX = 0,
             pivotY = 0,
-            maxHp = BOSS_PART_HP.right_silo,
+            maxHp = scaledHp(BOSS_PART_HP.right_silo),
             shapes = {
                 { kind = 'rect', x = 492, y = 24, w = 148, h = 68 }
             }

@@ -169,4 +169,4 @@ Reuse existing sprites and music from `archive/` (copied into `game/` as needed,
 | **Explosions** | Brief solid **orange circles with red outlines** |
 | **Space background** | Reuse `Background.png` (V4) |
 | **Planet/city background (Stages 6–8)** | Rough procedural/placeholder mix of gray, brown, blue, and green representing a planetary surface |
-| **Hitboxes** | Authored in each part's local coordinate space (no magic `SCALE_FIX` multipliers), verifiable via a debug overlay key (`F1`) |
+| **Hitboxes** | Authored in each part's local coordinate space (no magic `SCALE_FIX` multipliers), verifiable via a debug overlay key (`F1`). **To-do:** create separated upper missile silo sprites and refine exact silo hitbox alignment once separated assets exist. |
