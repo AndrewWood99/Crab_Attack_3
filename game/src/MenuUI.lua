@@ -205,9 +205,9 @@ function MenuUI:render()
                 if item.dotCount and item.dotLevel then
                     local count = item.dotCount
                     local level = type(item.dotLevel) == 'function' and item.dotLevel() or item.dotLevel
-                    local dotX = x + w - 28
-                    local radius = 4
-                    local dotSpacing = 11
+                    local dotX = x + w - 24
+                    local radius = 3.5
+                    local dotSpacing = 9
                     local totalSpan = (count - 1) * dotSpacing
                     local bottomY = y + h / 2 + totalSpan / 2
 

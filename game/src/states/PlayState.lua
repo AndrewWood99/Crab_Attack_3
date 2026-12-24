@@ -51,10 +51,10 @@ function PlayState:enter(params)
             end
         }
     }, {
-        startY = 450,
-        spacing = 86,
-        itemWidth = 640,
-        itemHeight = 64,
+        startY = 260,
+        spacing = 68,
+        itemWidth = 540,
+        itemHeight = 54,
         font = gFonts['medium']
     })
 
@@ -159,7 +159,7 @@ function PlayState:render()
         self.player:renderDebug(self.playerTouchingBoss)
 
         love.graphics.setColor(0, 0, 0, 0.65)
-        love.graphics.rectangle('fill', 12, 12, 360, 148, 8, 8)
+        love.graphics.rectangle('fill', 12, 12, 300, 118, 8, 8)
         love.graphics.setFont(gFonts['body'])
         love.graphics.setColor(0.35, 1, 0.5, 1)
         love.graphics.print(
@@ -170,7 +170,7 @@ function PlayState:render()
                 self.boss.hitsTaken,
                 self.playerTouchingBoss and 'YES' or 'no'
             ),
-            24, 22
+            22, 20
         )
         love.graphics.setColor(1, 1, 1, 1)
     end
@@ -185,7 +185,7 @@ function PlayState:render()
         else
             love.graphics.setFont(gFonts['large'])
             love.graphics.setColor(1, 0.9, 0.4, 1)
-            love.graphics.printf('PAUSED', 0, 320, VIRTUAL_WIDTH, 'center')
+            love.graphics.printf('PAUSED', 0, 175, VIRTUAL_WIDTH, 'center')
             self.pauseMenu:render()
         end
         love.graphics.setColor(1, 1, 1, 1)

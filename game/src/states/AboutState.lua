@@ -27,10 +27,10 @@ function AboutState:enter(params)
             end
         }
     }, {
-        startY = 1040,
-        spacing = 70,
-        itemWidth = 340,
-        itemHeight = 60,
+        startY = VIRTUAL_HEIGHT - 108,
+        spacing = 60,
+        itemWidth = 280,
+        itemHeight = 50,
         font = gFonts['medium']
     })
 end
@@ -47,9 +47,9 @@ end
 function AboutState:render()
     self.background:render()
 
-    local padX = 64
-    local panelY = 110
-    local panelH = 1040
+    local padX = 56
+    local panelY = 42
+    local panelH = VIRTUAL_HEIGHT - 84
     love.graphics.setColor(0.04, 0.06, 0.11, 0.9)
     love.graphics.rectangle('fill', padX, panelY, VIRTUAL_WIDTH - padX * 2, panelH, 14, 14)
     love.graphics.setColor(0.45, 0.55, 0.72, 0.9)
@@ -57,15 +57,15 @@ function AboutState:render()
     love.graphics.rectangle('line', padX, panelY, VIRTUAL_WIDTH - padX * 2, panelH, 14, 14)
     love.graphics.setLineWidth(1)
 
-    local textX = padX + 36
+    local textX = padX + 34
     local textW = VIRTUAL_WIDTH - textX * 2
-    local y = panelY + 40
+    local y = panelY + 26
 
     love.graphics.setColor(1, 0.9, 0.4, 1)
-    y = drawWrapped(gFonts['large'], 'ABOUT', 0, y, VIRTUAL_WIDTH, 'center') + 40
+    y = drawWrapped(gFonts['large'], 'ABOUT', 0, y, VIRTUAL_WIDTH, 'center') + 26
 
     love.graphics.setColor(0.55, 0.85, 1, 1)
-    y = drawWrapped(gFonts['medium'], 'CREATOR NOTE', textX, y, textW, 'left') + 14
+    y = drawWrapped(gFonts['medium'], 'CREATOR NOTE', textX, y, textW, 'left') + 10
 
     love.graphics.setColor(0.92, 0.95, 1, 1)
     y = drawWrapped(gFonts['body'],
@@ -74,7 +74,7 @@ function AboutState:render()
         'Created by Andrew Wood as a follow-on to Crab Attack 2, built in ' ..
         'LOVE2D (Lua) with AI-assisted development.',
         textX, y, textW, 'left'
-    ) + 46
+    ) + 28
 
     love.graphics.setColor(0.55, 0.85, 1, 1)
     y = drawWrapped(gFonts['medium'], 'DISCLAIMER', textX, y, textW, 'left') + 14

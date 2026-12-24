@@ -61,31 +61,26 @@ function Boss:render()
     local ry = math.floor(self.y)
 
     -- placeholder crab body block
-    if self.hitFlashTimer > 0 then
-        -- Metal Slug white hit-flash
-        love.graphics.setColor(1, 1, 1, 1)
-    else
-        love.graphics.setColor(0.24, 0.28, 0.36, 1)
-    end
-    love.graphics.rectangle('fill', rx, ry, self.width, self.height, 16, 16)
+    love.graphics.setColor(0.24, 0.28, 0.36, 1)
+    love.graphics.rectangle('fill', rx, ry, self.width, self.height, 14, 14)
 
     -- armor border & label
-    if self.hitFlashTimer > 0 then
-        love.graphics.setColor(1, 1, 1, 1)
-    else
-        love.graphics.setColor(0.55, 0.65, 0.78, 1)
-    end
+    love.graphics.setColor(0.55, 0.65, 0.78, 1)
     love.graphics.setLineWidth(4)
-    love.graphics.rectangle('line', rx, ry, self.width, self.height, 16, 16)
+    love.graphics.rectangle('line', rx, ry, self.width, self.height, 14, 14)
     love.graphics.setLineWidth(1)
 
-    if self.hitFlashTimer <= 0 then
-        love.graphics.setFont(gFonts['medium'])
-        love.graphics.setColor(0.82, 0.88, 0.96, 0.9)
-        love.graphics.printf(
-            'CRAB BOSS\n(STAGE 3 PLACEHOLDER)',
-            rx, ry + self.height / 2 - 42, self.width, 'center'
-        )
+    love.graphics.setFont(gFonts['medium'])
+    love.graphics.setColor(0.82, 0.88, 0.96, 0.9)
+    love.graphics.printf(
+        'CRAB BOSS\n(STAGE 3 PLACEHOLDER)',
+        rx, ry + self.height / 2 - 32, self.width, 'center'
+    )
+
+    -- Metal Slug 3 style translucent orange hit-flash overlay
+    if self.hitFlashTimer > 0 then
+        love.graphics.setColor(1, 0.5, 0.08, 0.5)
+        love.graphics.rectangle('fill', rx, ry, self.width, self.height, 14, 14)
     end
 
     love.graphics.setColor(1, 1, 1, 1)
