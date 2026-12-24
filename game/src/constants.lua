@@ -31,13 +31,30 @@ PLAYER_HITBOX_RADIUS = 19
 PLAYER_FIRE_INTERVAL = 0.11 -- seconds between shots
 SHOT_SPEED = 900            -- virtual pixels per second upward
 SHOT_DAMAGE = 1
+MAX_SHOT_LEVEL = 5          -- 1..5 parallel streams
+SHOT_STREAM_SPACING = 11    -- horizontal spacing between parallel shot streams
 
--- boss sizing & sway (resolution-independent ratios)
-BOSS_WIDTH_RATIO = 0.58         -- placeholder width as fraction of VIRTUAL_WIDTH
-BOSS_HEIGHT_RATIO = 0.52        -- placeholder height as fraction of VIRTUAL_HEIGHT
-BOSS_SIDE_OVERHANG_RATIO = 0.10 -- side overhang as fraction of VIRTUAL_WIDTH
+-- pickup tuning
+PICKUP_FALL_SPEED = 110     -- virtual pixels per second downward
+PICKUP_RADIUS = 18
+
+-- boss sizing & sway (resolution-independent ratios based on native 773x602 crab art)
+BOSS_NATIVE_WIDTH = 773
+BOSS_NATIVE_HEIGHT = 602
+BOSS_WIDTH_RATIO = 0.58         -- boss rendered width as fraction of VIRTUAL_WIDTH
+BOSS_SIDE_OVERHANG_RATIO = 0.12 -- side overhang as fraction of VIRTUAL_WIDTH
 BOSS_SWAY_SPEED = 115           -- virtual pixels per second
-BOSS_HIT_FLASH_DURATION = 0.06  -- Metal Slug orange hit-flash duration (seconds)
+BOSS_HIT_FLASH_DURATION = 0.06  -- Metal Slug 3 translucent orange hit-flash (seconds)
+BOSS_FIRE_RATE_SMOOTH = 1.5     -- smoothing speed for fire-rate ramp when parts disable
+
+-- base part HP (scaled by difficulty in later stages)
+BOSS_PART_HP = {
+    left_claw = 24,
+    right_claw = 24,
+    bottom = 20,
+    left_silo = 18,
+    right_silo = 18
+}
 
 -- selectable difficulties in order
 DIFFICULTIES = {
