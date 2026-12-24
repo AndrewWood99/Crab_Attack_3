@@ -11,7 +11,10 @@ A 2D top-down spaceship vs. giant crab boss game built in LÖVE (Lua). Inspired 
 ## 1. Core Feel, Framing & Controls
 - **Aspect ratio & virtual resolution:** Classic vertical arcade **3:4 portrait** (Galaga-inspired, with clean black sidebars on widescreen monitors and future CRT arcade cabinet compatibility).
   - Virtual resolution: **`960×1280`** (3:4 portrait sized for a 1280px-tall display; `push` scales cleanly to any window/monitor size with crisp nearest-neighbor pixel rendering).
-  - Boss is scaled so it leaves generous vertical dodging room below and comfortable side-to-side sway room.
+  - **Sizing & room to play:** The existing V4 crab sprites are `773×602` (which filled 84% of the old 720p height), and `Player.png` is `52×64`. In `960×1280`, drawing the crab at a tunable `BOSS_SCALE` (starting around `0.80` → ~`620×480`, ~38% of screen height) leaves ~800px of vertical dodging space below (>12× the player's height) plus generous horizontal room to sway.
+- **Screen-edge clipping:**
+  - **Player ship:** May clip up to ~**1/3** of its width/height off any screen edge (tunable constant) so the player has extra dodging room near walls without losing sight of the ship.
+  - **Boss crab:** May overhang the left/right screen edges by a tunable amount (`BOSS_SIDE_OVERHANG`) during its side-to-side sway to give it wider travel while keeping all targetable parts visible and damageable.
 - **Controls:**
   - **Gameplay:** Arrow keys **and** WASD. Pure movement only — crisp, instant response (no inertia/drift, normalized diagonal speed). No dash, dodge, or focus/slow button for now (easy to add later if playtesting calls for it).
   - **Menus:** Arrow keys / WASD + Enter, **and** mouse click/hover.
@@ -78,7 +81,10 @@ All music clips in `archive/Crab Attack Music/` were sliced from `Space-Battle.m
 
 - **Looping:** Battle stages loop their assigned clips indefinitely until the player reaches the stage's damage threshold.
 - **Seamless stage transitions (hidden wait):** When the player hits the damage threshold to end a battle stage, **the stage does not cut immediately**. Instead, the player keeps fighting and visibly hitting the crab until the current music clip reaches its end — hiding the sync wait so the stage transition lands cleanly on the start of the next track.
-- **Cutscene pacing:** Dialogue auto-advances on the music timeline. No "Skip Cutscene" option.
+- **Cutscene pacing & choreography strategy:** Dialogue auto-advances on the music timeline. No "Skip Cutscene" option.
+  - **Beat grid:** Measure exact clip durations and BPM/beat grids from the audio files so the engine tracks both elapsed seconds and beat number.
+  - **Timeline tables (Show-Coordinator style):** Each cutscene is a readable Lua table of timed cues (`{ time / beat, action, ... }`) — easy to tweak by editing a single number.
+  - **In-game cue-timing helper (`F1` debug mode):** Displays live track time and beat number, and lets Andrew tap a key while listening to log exact timestamps for dialogue lines, entrances, and explosions so timing matches his exact musical intent.
 - **Technical note (audio format):** MP3 encoding adds small silent padding at clip edges that can cause micro-gaps on stitch. When copying active clips into `game/music/`, convert/trim them to gapless `.ogg` (or `.wav`) and verify sample-accurate chaining in LÖVE.
 
 ---
