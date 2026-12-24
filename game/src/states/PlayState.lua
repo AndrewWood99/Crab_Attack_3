@@ -613,7 +613,7 @@ function PlayState:render()
 
         local disabled, total = self.boss:getDisabledCount()
         love.graphics.setColor(0, 0, 0, 0.72)
-        love.graphics.rectangle('fill', 12, 12, 380, 215, 8, 8)
+        love.graphics.rectangle('fill', 12, 12, 395, 240, 8, 8)
         love.graphics.setFont(gFonts['body'])
         love.graphics.setColor(0.35, 1, 0.5, 1)
         love.graphics.print(
@@ -622,6 +622,7 @@ function PlayState:render()
                 'Battle: %d (1/2/3)  |  Parts: %d/%d (tot %d)\n' ..
                 'HP: %d/%d  |  Lives: %d  |  Shield: %s (B)\n' ..
                 'Shot Lvl: %d/%d (target)  |  Rate: %.2fx\n' ..
+                'Sync Offset: %+.2fs (keys [ / ])\n' ..
                 'Press H to test hit/death  |  Phase: %s',
                 love.timer.getFPS(),
                 self.difficulty,
@@ -633,6 +634,7 @@ function PlayState:render()
                 self.player.shotLevel,
                 self:getTargetShotLevel(),
                 self.boss.fireRateMultiplier,
+                RESUME_SYNC_OFFSET,
                 self.phase
             ),
             22, 20
