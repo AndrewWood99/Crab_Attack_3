@@ -16,10 +16,13 @@ Class = require 'lib/class'
 require 'src/constants'
 
 -- core classes
+require 'src/Util'
 require 'src/StateMachine'
 require 'src/Settings'
 require 'src/Background'
 require 'src/Player'
+require 'src/Shot'
+require 'src/Boss'
 require 'src/MenuUI'
 require 'src/VolumeControlsPanel'
 

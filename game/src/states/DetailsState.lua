@@ -27,10 +27,10 @@ function DetailsState:enter(params)
             end
         }
     }, {
-        startY = 1135,
-        spacing = 70,
-        itemWidth = 340,
-        itemHeight = 60,
+        startY = VIRTUAL_HEIGHT - 84,
+        spacing = 60,
+        itemWidth = 280,
+        itemHeight = 48,
         font = gFonts['medium']
     })
 end
@@ -47,9 +47,9 @@ end
 function DetailsState:render()
     self.background:render()
 
-    local padX = 44
-    local panelY = 45
-    local panelH = 1185
+    local padX = 36
+    local panelY = 24
+    local panelH = VIRTUAL_HEIGHT - 48
     love.graphics.setColor(0.04, 0.06, 0.11, 0.9)
     love.graphics.rectangle('fill', padX, panelY, VIRTUAL_WIDTH - padX * 2, panelH, 14, 14)
     love.graphics.setColor(0.45, 0.55, 0.72, 0.9)
@@ -57,16 +57,16 @@ function DetailsState:render()
     love.graphics.rectangle('line', padX, panelY, VIRTUAL_WIDTH - padX * 2, panelH, 14, 14)
     love.graphics.setLineWidth(1)
 
-    local textX = padX + 34
+    local textX = padX + 28
     local textW = VIRTUAL_WIDTH - textX * 2
-    local y = panelY + 26
+    local y = panelY + 18
 
     love.graphics.setColor(1, 0.9, 0.4, 1)
-    y = drawWrapped(gFonts['large'], 'DETAILS', 0, y, VIRTUAL_WIDTH, 'center') + 24
+    y = drawWrapped(gFonts['large'], 'DETAILS', 0, y, VIRTUAL_WIDTH, 'center') + 14
 
     -- How to Play & Damage Order
     love.graphics.setColor(0.55, 0.85, 1, 1)
-    y = drawWrapped(gFonts['medium'], 'HOW TO PLAY', textX, y, textW, 'left') + 10
+    y = drawWrapped(gFonts['medium'], 'HOW TO PLAY', textX, y, textW, 'left') + 6
 
     love.graphics.setColor(0.92, 0.95, 1, 1)
     y = drawWrapped(gFonts['body'],
@@ -77,11 +77,11 @@ function DetailsState:render()
         '• Battle 3: Destroy all 5 components. Once the Bottom Shooter falls off, ' ..
         'shoot the Central Power Source whenever it charges!',
         textX, y, textW, 'left'
-    ) + 28
+    ) + 16
 
     -- Difficulty Settings
     love.graphics.setColor(0.55, 0.85, 1, 1)
-    y = drawWrapped(gFonts['medium'], 'DIFFICULTIES', textX, y, textW, 'left') + 10
+    y = drawWrapped(gFonts['medium'], 'DIFFICULTIES', textX, y, textW, 'left') + 6
 
     love.graphics.setColor(0.92, 0.95, 1, 1)
     local difficulties = {
@@ -92,7 +92,7 @@ function DetailsState:render()
         'Veteran: 0 extra lives, 1 ship HP, no shields, higher crab HP, drastically increased crab attack rate.'
     }
     for _, desc in ipairs(difficulties) do
-        y = drawWrapped(gFonts['body'], desc, textX, y, textW, 'left') + 14
+        y = drawWrapped(gFonts['body'], desc, textX, y, textW, 'left') + 8
     end
 
     self.menu:render()

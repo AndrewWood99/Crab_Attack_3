@@ -36,15 +36,16 @@ function love.load()
 
     -- global asset tables (loaded once)
     gFonts = {
-        ['small'] = love.graphics.newFont('fonts/font.ttf', 26),
-        ['body'] = love.graphics.newFont(26),
-        ['medium'] = love.graphics.newFont('fonts/font.ttf', 34),
-        ['large'] = love.graphics.newFont('fonts/font.ttf', 54)
+        ['small'] = love.graphics.newFont('fonts/font.ttf', 18),
+        ['body'] = love.graphics.newFont(19),
+        ['medium'] = love.graphics.newFont('fonts/font.ttf', 24),
+        ['large'] = love.graphics.newFont('fonts/font.ttf', 38)
     }
 
     gTextures = {
         ['background'] = love.graphics.newImage('graphics/background.png'),
         ['player'] = love.graphics.newImage('graphics/player.png'),
+        ['shot'] = love.graphics.newImage('graphics/shot.png'),
         ['logo'] = love.graphics.newImage('graphics/logo.png')
     }
 

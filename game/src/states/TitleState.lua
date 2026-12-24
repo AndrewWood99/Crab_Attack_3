@@ -67,10 +67,10 @@ function TitleState:enter(params)
             end
         }
     }, {
-        startY = 440,
-        spacing = 88,
-        itemWidth = 600,
-        itemHeight = 68,
+        startY = 235,
+        spacing = 68,
+        itemWidth = 520,
+        itemHeight = 56,
         font = gFonts['medium']
     })
 end
@@ -85,15 +85,15 @@ function TitleState:render()
 
     -- draw Logo scaled to fit comfortably inside the virtual width
     local logo = gTextures['logo']
-    local logoScale = math.min(1, (VIRTUAL_WIDTH - 100) / logo:getWidth())
+    local logoScale = math.min(0.82, (VIRTUAL_WIDTH - 120) / logo:getWidth())
     local logoW = logo:getWidth() * logoScale
     love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.draw(logo, (VIRTUAL_WIDTH - logoW) / 2, 175, 0, logoScale, logoScale)
+    love.graphics.draw(logo, (VIRTUAL_WIDTH - logoW) / 2, 72, 0, logoScale, logoScale)
 
     self.menu:render()
 
     love.graphics.setFont(gFonts['small'])
     love.graphics.setColor(0.75, 0.8, 0.9, 0.9)
-    love.graphics.printf('Press F11 for Fullscreen', 0, VIRTUAL_HEIGHT - 75, VIRTUAL_WIDTH, 'center')
+    love.graphics.printf('Press F11 for Fullscreen', 0, VIRTUAL_HEIGHT - 44, VIRTUAL_WIDTH, 'center')
     love.graphics.setColor(1, 1, 1, 1)
 end

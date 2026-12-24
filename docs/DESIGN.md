@@ -9,9 +9,8 @@ A 2D top-down spaceship vs. giant crab boss game built in LÖVE (Lua). Inspired 
 ---
 
 ## 1. Core Feel, Framing & Controls
-- **Aspect ratio & virtual resolution:** Classic vertical arcade **3:4 portrait** (Galaga-inspired, with clean black sidebars on widescreen monitors and future CRT arcade cabinet compatibility).
-  - Virtual resolution: **`960×1280`** (3:4 portrait sized for a 1280px-tall display; `push` scales cleanly to any window/monitor size with crisp nearest-neighbor pixel rendering).
-  - **Sizing & room to play:** The existing V4 crab sprites are `773×602` (which filled 84% of the old 720p height), and `Player.png` is `52×64`. In `960×1280`, drawing the crab at a tunable `BOSS_SCALE` (starting around `0.80` → ~`620×480`, ~38% of screen height) leaves ~800px of vertical dodging space below (>12× the player's height) plus generous horizontal room to sway.
+- **Aspect ratio & virtual resolution:** Classic **4:3** arcade/CRT landscape (`960×720` virtual resolution; `push` scales cleanly to any monitor with crisp black sidebars on widescreen and native fit on an upright 4:3 CRT).
+  - **Sizing & room to play:** Tight, action-packed framing so the crab commands the top ~half of the screen and a claw swipe forces the player to clear that whole side of the playfield. All gameplay bounds, spawns, and sway ranges are expressed relative to `VIRTUAL_WIDTH` / `VIRTUAL_HEIGHT` so resolution can still be tuned freely.
 - **Screen-edge clipping:**
   - **Player ship:** May clip up to ~**1/3** of its width/height off any screen edge (tunable constant) so the player has extra dodging room near walls without losing sight of the ship.
   - **Boss crab:** May overhang the left/right screen edges by a tunable amount (`BOSS_SIDE_OVERHANG`) during its side-to-side sway to give it wider travel while keeping all targetable parts visible and damageable.
@@ -58,7 +57,7 @@ Pickups spawn from the **component that was just disabled** and drift slowly dow
 
 ## 3. Boss Anatomy, Damage & Shot-Collision Rules
 - **Movement:** Consistent slow side-to-side sway across all battle stages. During cutscenes, the crab centers itself in its movement pattern and holds position.
-- **Hit feedback (Metal Slug style):** No health bars. When a damageable part is hit, it flashes white (or similar hit flash).
+- **Hit feedback (Metal Slug 3 style):** No health bars. When a damageable part is hit, it briefly flashes with a **translucent orange filter** overlay.
 - **Non-damageable hits:** No visible shield. Shots hitting an un-damageable part simply disappear (or play a subtle glancing/spark effect) with no hit-flash or damage. Future-stage parts cannot be damaged early.
 - **Part destruction & persistence across stages:**
   - In **Stages 3 & 5**, disabled parts become visibly damaged (placeholder: transparent gray filter) and stop taking damage, but **stay attached**. In subsequent stages they re-energize and fight again (placeholder: return to normal color; final art: visibly damaged variants, progressively more damaged each time).
