@@ -88,7 +88,9 @@ function love.load()
 
     gSounds = {
         ['title_music'] = love.audio.newSource('music/title.mp3', 'stream'),
-        ['battle_music'] = love.audio.newSource('music/battle_test.mp3', 'stream')
+        -- 'static' decodes short battle loops into RAM so music:tell() has zero
+        -- streaming buffer lookahead and 3-2-1-GO! lands on the exact downbeat
+        ['battle_music'] = love.audio.newSource('music/battle_test.mp3', 'static')
     }
     gSounds['title_music']:setLooping(true)
     gSounds['battle_music']:setLooping(true)
