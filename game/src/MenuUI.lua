@@ -174,6 +174,18 @@ function MenuUI:render()
                 -- knob
                 love.graphics.setColor(1, 1, 1, 1)
                 love.graphics.circle('fill', tx + tw * val, ty + th / 2, 10)
+            elseif item.kind == 'toggle' then
+                local val = type(item.value) == 'function' and item.value() or item.value
+                local textY = y + (h - self.font:getHeight()) / 2
+                local splitX = x + math.floor(w * 0.54)
+
+                if isSelected then
+                    love.graphics.setColor(1, 0.92, 0.45, 1)
+                else
+                    love.graphics.setColor(0.95, 0.95, 0.95, 1)
+                end
+                love.graphics.print(label, x + 28, textY)
+                love.graphics.printf(val, splitX, textY, (x + w - 20) - splitX, 'center')
             else
                 if item.disabled then
                     love.graphics.setColor(0.5, 0.5, 0.5, 1)

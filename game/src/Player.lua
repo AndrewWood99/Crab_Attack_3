@@ -14,9 +14,9 @@ function Player:init()
     self.width = self.image:getWidth()
     self.height = self.image:getHeight()
 
-    -- start near bottom center of the playfield
+    -- start near bottom center of the playfield (resolution-independent)
     self.x = (VIRTUAL_WIDTH - self.width) / 2
-    self.y = VIRTUAL_HEIGHT - 220
+    self.y = VIRTUAL_HEIGHT * 0.82 - self.height / 2
 end
 
 function Player:update(dt)

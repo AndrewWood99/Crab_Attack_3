@@ -51,23 +51,23 @@ function AboutState:render()
 
     love.graphics.setFont(gFonts['medium'])
     love.graphics.setColor(0.55, 0.85, 1, 1)
-    love.graphics.printf('CREATOR NOTE', 110, 260, VIRTUAL_WIDTH - 220, 'left')
+    love.graphics.printf('CREATOR NOTE', 100, 260, VIRTUAL_WIDTH - 200, 'left')
 
-    love.graphics.setFont(gFonts['small'])
+    love.graphics.setFont(gFonts['body'])
     love.graphics.setColor(0.92, 0.95, 1, 1)
     love.graphics.printf(
         '[Andrew: add your personal bio and note about building Crab Attack 3 ' ..
         'with AI assistance here in src/states/AboutState.lua!]\n\n' ..
         'Created by Andrew Wood as a follow-on to Crab Attack 2, built in ' ..
         'LOVE2D (Lua) with AI-assisted development.',
-        110, 310, VIRTUAL_WIDTH - 220, 'left'
+        100, 315, VIRTUAL_WIDTH - 200, 'left'
     )
 
     love.graphics.setFont(gFonts['medium'])
     love.graphics.setColor(0.55, 0.85, 1, 1)
-    love.graphics.printf('DISCLAIMER', 110, 620, VIRTUAL_WIDTH - 220, 'left')
+    love.graphics.printf('DISCLAIMER', 100, 620, VIRTUAL_WIDTH - 200, 'left')
 
-    love.graphics.setFont(gFonts['small'])
+    love.graphics.setFont(gFonts['body'])
     love.graphics.setColor(0.92, 0.95, 1, 1)
     love.graphics.printf(
         'Crab Attack 3 is a personal, non-commercial hobby project and is not ' ..
@@ -75,7 +75,7 @@ function AboutState:render()
         'Some sprites, fonts, or audio assets used during development belong ' ..
         'to their respective original creators and are included solely for ' ..
         'personal enjoyment and learning.',
-        110, 670, VIRTUAL_WIDTH - 220, 'left'
+        100, 675, VIRTUAL_WIDTH - 200, 'left'
     )
 
     self.menu:render()

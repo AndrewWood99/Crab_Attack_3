@@ -36,9 +36,10 @@ function love.load()
 
     -- global asset tables (loaded once)
     gFonts = {
-        ['small'] = love.graphics.newFont('fonts/font.ttf', 22),
-        ['medium'] = love.graphics.newFont('fonts/font.ttf', 30),
-        ['large'] = love.graphics.newFont('fonts/font.ttf', 48)
+        ['small'] = love.graphics.newFont('fonts/font.ttf', 26),
+        ['body'] = love.graphics.newFont(26),
+        ['medium'] = love.graphics.newFont('fonts/font.ttf', 34),
+        ['large'] = love.graphics.newFont('fonts/font.ttf', 54)
     }
 
     gTextures = {

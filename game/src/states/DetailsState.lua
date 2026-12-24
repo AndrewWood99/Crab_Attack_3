@@ -39,39 +39,39 @@ function DetailsState:render()
     self.background:render()
 
     love.graphics.setColor(0.04, 0.06, 0.11, 0.9)
-    love.graphics.rectangle('fill', 60, 80, VIRTUAL_WIDTH - 120, 1110, 14, 14)
+    love.graphics.rectangle('fill', 48, 60, VIRTUAL_WIDTH - 96, 1150, 14, 14)
     love.graphics.setColor(0.45, 0.55, 0.72, 0.9)
     love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', 60, 80, VIRTUAL_WIDTH - 120, 1110, 14, 14)
+    love.graphics.rectangle('line', 48, 60, VIRTUAL_WIDTH - 96, 1150, 14, 14)
     love.graphics.setLineWidth(1)
 
     love.graphics.setFont(gFonts['large'])
     love.graphics.setColor(1, 0.9, 0.4, 1)
-    love.graphics.printf('DETAILS', 0, 115, VIRTUAL_WIDTH, 'center')
+    love.graphics.printf('DETAILS', 0, 90, VIRTUAL_WIDTH, 'center')
 
     -- How to Play & Damage Order
     love.graphics.setFont(gFonts['medium'])
     love.graphics.setColor(0.55, 0.85, 1, 1)
-    love.graphics.printf('HOW TO PLAY', 95, 195, VIRTUAL_WIDTH - 190, 'left')
+    love.graphics.printf('HOW TO PLAY', 82, 170, VIRTUAL_WIDTH - 164, 'left')
 
-    love.graphics.setFont(gFonts['small'])
+    love.graphics.setFont(gFonts['body'])
     love.graphics.setColor(0.92, 0.95, 1, 1)
     love.graphics.printf(
         'Your ship fires nonstop automatically. Dodge the Crab\'s attacks and ' ..
         'dismantle its components across three battle stages:\n' ..
-        '- Battle 1: Disable both Claws and the Bottom Shooter.\n' ..
-        '- Battle 2: Claws, Bottom Shooter, plus both Upper Missile Silos.\n' ..
-        '- Battle 3: Destroy all 5 components completely. Once the Bottom Shooter ' ..
-        'falls off, shoot the Central Power Source whenever it charges!',
-        95, 240, VIRTUAL_WIDTH - 190, 'left'
+        '• Battle 1: Disable both Claws and the Bottom Shooter.\n' ..
+        '• Battle 2: Claws, Bottom Shooter, plus both Upper Missile Silos.\n' ..
+        '• Battle 3: Destroy all 5 components. Once the Bottom Shooter falls off, ' ..
+        'shoot the Central Power Source whenever it charges!',
+        82, 218, VIRTUAL_WIDTH - 164, 'left'
     )
 
     -- Difficulty Settings
     love.graphics.setFont(gFonts['medium'])
     love.graphics.setColor(0.55, 0.85, 1, 1)
-    love.graphics.printf('DIFFICULTIES', 95, 515, VIRTUAL_WIDTH - 190, 'left')
+    love.graphics.printf('DIFFICULTIES', 82, 475, VIRTUAL_WIDTH - 164, 'left')
 
-    love.graphics.setFont(gFonts['small'])
+    love.graphics.setFont(gFonts['body'])
     love.graphics.setColor(0.92, 0.95, 1, 1)
     love.graphics.printf(
         'Free Play: Invincible permanent purple shield. Reduced crab attacks.\n\n' ..
@@ -83,7 +83,7 @@ function DetailsState:render()
         'per battle stage, higher crab HP and attack rate.\n\n' ..
         'Veteran: 0 extra lives, 1 ship HP, no shields, higher crab HP, ' ..
         'drastically increased crab attack rate.',
-        95, 560, VIRTUAL_WIDTH - 190, 'left'
+        82, 523, VIRTUAL_WIDTH - 164, 'left'
     )
 
     self.menu:render()

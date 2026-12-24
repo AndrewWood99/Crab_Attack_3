@@ -82,16 +82,15 @@ function VolumeControlsPanel:render()
     -- controls section below sliders
     love.graphics.setFont(gFonts['medium'])
     love.graphics.setColor(1, 0.9, 0.4, 1)
-    love.graphics.printf('CONTROLS', 0, 680, VIRTUAL_WIDTH, 'center')
+    love.graphics.printf('CONTROLS', 0, 700, VIRTUAL_WIDTH, 'center')
 
-    love.graphics.setFont(gFonts['small'])
+    love.graphics.setFont(gFonts['body'])
     love.graphics.setColor(0.92, 0.95, 1, 1)
     love.graphics.printf(
         'Move Ship: Arrow Keys or WASD\n\n' ..
-        'Menus: Arrow Keys / WASD + Enter, or Mouse\n\n' ..
         'Pause: Escape or P\n\n' ..
         'Toggle Fullscreen: F11',
-        120, 745, VIRTUAL_WIDTH - 240, 'center'
+        120, 765, VIRTUAL_WIDTH - 240, 'center'
     )
 
     love.graphics.setColor(1, 1, 1, 1)

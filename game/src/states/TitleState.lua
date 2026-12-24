@@ -28,8 +28,10 @@ function TitleState:enter(params)
             end
         },
         {
-            label = function()
-                return 'Difficulty: ' .. gSettings:getDifficulty()
+            kind = 'toggle',
+            label = 'Difficulty:',
+            value = function()
+                return gSettings:getDifficulty()
             end,
             onSelect = function()
                 gSettings:nextDifficulty()
@@ -60,10 +62,10 @@ function TitleState:enter(params)
             end
         }
     }, {
-        startY = 460,
-        spacing = 82,
-        itemWidth = 560,
-        itemHeight = 60,
+        startY = 450,
+        spacing = 86,
+        itemWidth = 600,
+        itemHeight = 64,
         font = gFonts['medium']
     })
 end
@@ -76,17 +78,17 @@ end
 function TitleState:render()
     self.background:render()
 
-    -- draw Logo scaled to fit comfortably inside the 960px portrait width
+    -- draw Logo scaled to fit comfortably inside the virtual width
     local logo = gTextures['logo']
     local logoScale = math.min(1, (VIRTUAL_WIDTH - 100) / logo:getWidth())
     local logoW = logo:getWidth() * logoScale
     love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.draw(logo, (VIRTUAL_WIDTH - logoW) / 2, 180, 0, logoScale, logoScale)
+    love.graphics.draw(logo, (VIRTUAL_WIDTH - logoW) / 2, 175, 0, logoScale, logoScale)
 
     self.menu:render()
 
     love.graphics.setFont(gFonts['small'])
     love.graphics.setColor(0.75, 0.8, 0.9, 0.9)
-    love.graphics.printf('Arrows / WASD + Enter, or Mouse  |  F11 Fullscreen', 0, VIRTUAL_HEIGHT - 70, VIRTUAL_WIDTH, 'center')
+    love.graphics.printf('Press F11 for Fullscreen', 0, VIRTUAL_HEIGHT - 75, VIRTUAL_WIDTH, 'center')
     love.graphics.setColor(1, 1, 1, 1)
 end
