@@ -36,8 +36,13 @@ A 2D top-down spaceship vs. giant crab boss game built in LÖVE (Lua). Inspired 
 ### Component-Disabled Pickup Drop Rules
 Pickups spawn from the **component that was just disabled** and drift slowly downward.
 - **Max 1 pickup on screen at a time** (even if another component is disabled while a pickup is still falling).
-- **Firepower Pickup schedule:** Target is to award upgrades at the **2nd, 4th, 6th, 8th, and 10th** total components disabled across the run (stage-independent), capped at shot level 5.
-  - Rule: `targetLevel = min(5, 1 + floor(totalPartsDisabled / 2))`. When a component is disabled, if `playerShotLevel < targetLevel` (and no pickup is on screen), drop a Firepower Pickup. If the player misses one, the next disabled component automatically drops a catch-up pickup until back on track.
+- **Firepower Pickup schedule:**
+  - Single shot (`1`): starting default
+  - Double shot (`2`): unlocks after **2nd** total part disabled
+  - Triple shot (`3`): unlocks after **4th** total part disabled
+  - Quad shot (`4`): unlocks after **6th** total part disabled
+  - Quintuple shot (`5`): unlocks after the **1st** part in **Battle Stage 3 (Stage 7)** is destroyed
+  - Whenever a component is disabled and `playerShotLevel < targetLevel` (and no pickup is on screen), drop a Firepower Pickup — automatically catching up on subsequent disabled parts if the player misses a drop.
 - **Shield Pickup:** When a component is disabled AND a Firepower Pickup is **not** dropped AND no pickup is on screen AND the player does **not** currently have a shield AND the difficulty allows shields, drop a Shield Pickup.
   - Shield absorbs 1 hit and breaks (with brief invincibility frames so a single attack doesn't double-hit).
   - **Stage 6 NPC-merge bonus:** If the player lacks a shield and difficulty is **Easy, Standard, or Hard**, the NPC also grants a shield.
@@ -130,23 +135,22 @@ All music clips in `archive/Crab Attack Music/` were sliced from `Space-Battle.m
 - `Current Difficulty: <Name>` (read-only readout)
 - `Volume/Controls` (submenu; `Back` returns to Pause)
 - `Main Menu`
-- *(Escape/P resumes gameplay)*
+- Pausing freezes the world and performs the same smeared music slowdown to a stop. Resuming (Escape/P or `Resume`) runs the same reverse music spin-up and beat-synced **`3, 2, 1, GO!`** (landing `GO!` on the loop downbeat for looping battle tracks), with the world staying frozen until `GO!` and **no** temporary invincibility.
 
 ### Game Over Sequence
 1. On fatal hit, player ship switches to `"dead"` costume and slowly drifts down off the bottom of the screen.
-2. Crab keeps moving and attacking as if the player were alive.
-3. Music performs a **smeared pitch/speed slowdown** to an unsatisfying stop.
-4. Once music stops, a semi-transparent gray overlay appears with Game Over text and options:
+2. Background, crab sway, dead ship drift, in-flight shots/sparks, and pickups keep moving (crab finishes in-flight attacks without starting new ones).
+3. Music performs a **smeared pitch/speed slowdown** to an unsatisfying stop, followed by a brief `0.5s` pause.
+4. A semi-transparent gray overlay appears with Game Over text and options:
    - `Continue? X2` (resumes from the **current state** of the game; decrements lives `X2 → X1 → X0`; grayed out at `X0`)
    - `Retry` (restarts a fresh run from **Stage 2: Approaching the Crab**)
    - `Main Menu`
 
 ### Beat-Synced Continue Respawn
-1. Selecting `Continue?` targets the **nearest musical beat** to the moment the player died and begins playing the track a few seconds *before* that point, ramping pitch/speed up in reverse of the death slowdown.
-   - If the death happened early in a track, stitch the tail of the previous track before it to fill the lead-in audio space (or leave brief silence in the edge case of very early in a non-looping cutscene track).
-2. During this spin-up, the player ship rises in from the bottom center of the screen, blinking to show invincibility.
-3. **4 beats before** the resume point, music reaches **100% speed**, and the screen counts down on each beat: **`3` → `2` → `1` → `GO!`**.
-4. On the **4th beat (`GO!`)**, gameplay resumes immediately with **1 second** of continuing blinking invincibility (and `GO!` disappears on the **5th beat**).
+1. Selecting `Continue?` fades out any on-screen Shield pickup if the player respawns with a shield.
+2. On looping battle tracks, the music spins up in reverse using the tail of the track so it hits **100% speed 3 beats before the loop boundary**, counts **`3` → `2` → `1`** on those final 3 beats, and lands **`GO!`** on the exact downbeat when the track loops/restarts.
+3. During spin-up and countdown, the player ship rises in from the bottom center blinking to show invincibility while the crab keeps swaying.
+4. On **`GO!`**, gameplay resumes immediately (crab resumes firing from wherever it is) with **1 second** of continuing blinking invincibility, and `GO!` disappears 1 beat later.
 5. On **Easy** and **Standard**, the player respawns with a shield.
 
 ---

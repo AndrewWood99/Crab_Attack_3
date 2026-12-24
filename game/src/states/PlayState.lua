@@ -4,9 +4,9 @@
     -- PlayState Class --
 
     Stage 5: all 5 difficulty rules, player health & shield damage, boss contact
-    damage, death drift + smeared music slowdown, live-world Game Over menu with
-    lives counter (Continue? X2 / Retry / Main Menu), and beat-synced reverse-spinup
-    Continue respawn (4 full-speed beats -> 3, 2, 1, GO!).
+    damage, death drift + smeared music slowdown, live-world Game Over menu,
+    Pause slowdown + frozen-world resume, and loop-boundary beat-synced
+    reverse-spinup (3, 2, 1, GO!).
 ]]
 
 PlayState = Class{__includes = BaseState}
@@ -20,25 +20,26 @@ function PlayState:enter(params)
     self.boss = Boss(self.diffConfig)
 
     self.extraLives = self.diffConfig.extraLives
-    self.phase = 'playing' -- 'playing', 'dying', 'game_over', 'continuing'
+    -- 'playing', 'dying', 'game_over', 'continuing', 'resuming_pause'
+    self.phase = 'playing'
 
     self.shots = {}
     self.fireTimer = 0
     self.sparks = {}
 
-    -- pickup & progression tracking (stage-independent total disabled count)
+    -- pickup & progression tracking
     self.totalPartsDisabled = 0
+    self.battle3PartsDestroyed = 0
     self.shieldDropsThisStage = 0
     self.activePickup = nil
 
-    -- death & Continue state
+    -- audio slowdown / spin-up & loop-synced 3-2-1-GO! state
     self.deathTimer = 0
-    self.deathMusicPos = 0
-    self.continueTimer = 0
-    self.continueSubphase = nil -- 'spinup', 'pre_beats', 'countdown'
-    self.lastMusicBeat = nil
-    self.fullSpeedBeatsCounted = 0
-    self.countdownBeatsCounted = 0
+    self.pauseSlowdownTimer = 0
+    self.pauseMusicSlowing = false
+    self.resumeTimer = 0
+    self.resumeSubphase = nil -- 'spinup', 'countdown'
+    self.lastMusicPos = 0
     self.beatDuration = 60 / BATTLE_BPM
     self.countdownLabel = nil
     self.goBannerTimer = 0
@@ -82,7 +83,7 @@ function PlayState:buildMenus()
         {
             label = 'Resume',
             onSelect = function()
-                self:setPaused(false)
+                self:beginPauseResume()
             end
         },
         {
@@ -147,17 +148,100 @@ function PlayState:rebuildGameOverMenu()
     })
 end
 
-function PlayState:setPaused(paused)
-    self.paused = paused
+function PlayState:beginPause()
+    self.paused = true
     self.inVolumeMenu = false
+    self.pauseSlowdownTimer = 0
+    local music = gSounds['battle_music']
+    self.pauseMusicSlowing = (music ~= nil and music:isPlaying())
+end
+
+function PlayState:updatePauseSlowdown(dt)
+    if not self.pauseMusicSlowing then return end
+
+    self.pauseSlowdownTimer = self.pauseSlowdownTimer + dt
+    local t = math.min(1, self.pauseSlowdownTimer / DEATH_SLOWDOWN_DURATION)
+    local music = gSounds['battle_music']
+    if music and music:isPlaying() then
+        local pitch = 1.0 + (DEATH_MIN_PITCH - 1.0) * t
+        music:setPitch(math.max(DEATH_MIN_PITCH, pitch))
+        local volMult = t > 0.75 and (1 - (t - 0.75) / 0.25) or 1.0
+        music:setVolume(gSettings:getMusicVolume() * math.max(0, volMult))
+
+        if t >= 1 then
+            music:stop()
+            music:setPitch(1.0)
+            music:setVolume(gSettings:getMusicVolume())
+            self.pauseMusicSlowing = false
+        end
+    else
+        self.pauseMusicSlowing = false
+    end
+end
+
+--[[
+    Starts the reverse music spin-up from the tail of the looping battle track
+    so that 100% speed hits 3 beats before the loop boundary (3 -> 2 -> 1), and
+    GO! lands right on the exact loop restart downbeat (pos = 0).
+]]
+function PlayState:startLoopSyncedSpinup()
+    self.resumeTimer = 0
+    self.resumeSubphase = 'spinup'
+    self.countdownLabel = nil
+    self.goBannerTimer = 0
+
     local music = gSounds['battle_music']
     if music then
-        if paused then
-            music:pause()
-        elseif self.phase == 'playing' or self.phase == 'dying' or self.phase == 'continuing' then
-            music:play()
-        end
+        local dur = music:getDuration() or 9.6
+        local beatDur = self.beatDuration
+        -- average pitch during linear spin-up from DEATH_MIN_PITCH to 1.0
+        local spinupAudioAdvance = CONTINUE_SPINUP_DURATION * ((DEATH_MIN_PITCH + 1.0) / 2)
+        -- land at (dur - 3 * beatDur) when spin-up finishes -> 3, 2, 1, then GO! on loop wrap
+        local startPos = (dur - 3 * beatDur - spinupAudioAdvance) % dur
+
+        music:stop()
+        music:seek(startPos)
+        music:setPitch(DEATH_MIN_PITCH)
+        music:setVolume(gSettings:getMusicVolume())
+        music:play()
+        self.lastMusicPos = startPos
     end
+end
+
+function PlayState:beginPauseResume()
+    self.paused = false
+    self.inVolumeMenu = false
+    self.pauseMusicSlowing = false
+    self.phase = 'resuming_pause'
+    self:startLoopSyncedSpinup()
+end
+
+function PlayState:beginContinue()
+    self.extraLives = math.max(0, self.extraLives - 1)
+    self.phase = 'continuing'
+    self.player:beginContinueRespawn()
+
+    -- fade away any on-screen shield pickup if the player respawns with a shield
+    if self.activePickup and self.activePickup.kind == 'shield' and self.player.hasShield then
+        self.activePickup:startFadeOut()
+    end
+
+    self:startLoopSyncedSpinup()
+end
+
+-- Exact Firepower upgrade target level from docs/DESIGN.md:
+-- 1 (start), 2 (after 2nd disabled), 3 (after 4th), 4 (after 6th), 5 (after 1st destroyed in Battle 3)
+function PlayState:getTargetShotLevel()
+    if self.battle3PartsDestroyed >= 1 then
+        return 5
+    elseif self.totalPartsDisabled >= 6 then
+        return 4
+    elseif self.totalPartsDisabled >= 4 then
+        return 3
+    elseif self.totalPartsDisabled >= 2 then
+        return 2
+    end
+    return 1
 end
 
 function PlayState:canDropShield()
@@ -168,6 +252,9 @@ end
 
 function PlayState:onPartDisabled(part)
     self.totalPartsDisabled = self.totalPartsDisabled + 1
+    if self.boss.battleStage == 3 then
+        self.battle3PartsDestroyed = self.battle3PartsDestroyed + 1
+    end
 
     -- max 1 pickup on screen at a time
     if self.activePickup ~= nil then
@@ -175,7 +262,7 @@ function PlayState:onPartDisabled(part)
     end
 
     local cx, cy = part:getCenter(self.boss.x, self.boss.y, self.boss.scale)
-    local targetShotLevel = math.min(MAX_SHOT_LEVEL, 1 + math.floor(self.totalPartsDisabled / 2))
+    local targetShotLevel = self:getTargetShotLevel()
 
     if self.player.shotLevel < targetShotLevel then
         self.activePickup = Pickup(cx, cy, 'firepower')
@@ -201,50 +288,6 @@ function PlayState:beginDeathSequence()
     self.phase = 'dying'
     self.deathTimer = 0
     self.goBannerTimer = 0
-    local music = gSounds['battle_music']
-    self.deathMusicPos = music and music:tell() or 0
-end
-
-function PlayState:beginContinue()
-    self.extraLives = math.max(0, self.extraLives - 1)
-    self.phase = 'continuing'
-    self.continueTimer = 0
-    self.continueSubphase = 'spinup'
-    self.lastMusicBeat = nil
-    self.fullSpeedBeatsCounted = 0
-    self.countdownBeatsCounted = 0
-    self.countdownLabel = nil
-    self.goBannerTimer = 0
-
-    self.player:beginContinueRespawn()
-
-    -- fade away any on-screen shield pickup if the player respawns with a shield
-    if self.activePickup and self.activePickup.kind == 'shield' and self.player.hasShield then
-        self.activePickup:startFadeOut()
-    end
-
-    -- seek battle music before the nearest beat to deathMusicPos so reverse spin-up
-    -- plus 4 full-speed beats + 4-beat countdown (3, 2, 1, GO!) lands on-beat
-    local music = gSounds['battle_music']
-    if music then
-        local dur = music:getDuration()
-        local beatDur = self.beatDuration
-        local nearestBeat = math.floor(self.deathMusicPos / beatDur + 0.5) * beatDur
-        local totalFullSpeedBeats = CONTINUE_PRE_COUNTDOWN_BEATS + 4
-        local spinupAudioAdvance = CONTINUE_SPINUP_DURATION * ((DEATH_MIN_PITCH + 1.0) / 2)
-        local startPos = nearestBeat - totalFullSpeedBeats * beatDur - spinupAudioAdvance
-        if dur and dur > 0 then
-            startPos = startPos % dur
-        else
-            startPos = math.max(0, startPos)
-        end
-
-        music:stop()
-        music:seek(startPos)
-        music:setPitch(DEATH_MIN_PITCH)
-        music:setVolume(gSettings:getMusicVolume())
-        music:play()
-    end
 end
 
 -- keeps the world alive (background, boss sway, in-flight shots, sparks, pickups)
@@ -311,7 +354,6 @@ function PlayState:updateDying(dt)
 
     local music = gSounds['battle_music']
     if music and music:isPlaying() then
-        -- smeared pitch/speed slowdown to an unsatisfying stop
         local pitch = 1.0 + (DEATH_MIN_PITCH - 1.0) * t
         music:setPitch(math.max(DEATH_MIN_PITCH, pitch))
         local volMult = t > 0.75 and (1 - (t - 0.75) / 0.25) or 1.0
@@ -324,30 +366,33 @@ function PlayState:updateDying(dt)
         end
     end
 
-    -- wait an extra DEATH_POST_MUSIC_DELAY (0.5s) after music stops before Game Over pops up
     if self.deathTimer >= DEATH_SLOWDOWN_DURATION + DEATH_POST_MUSIC_DELAY then
         self.phase = 'game_over'
         self:rebuildGameOverMenu()
     end
 end
 
-function PlayState:updateContinuing(dt)
-    self:updateWorld(dt, false)
-    self.player:updateTimers(dt)
+-- shared loop-synced spin-up & 3-2-1-GO! for both Continue and Pause Resume
+function PlayState:updateResumeSpinup(dt, isContinue)
+    if isContinue then
+        -- Continue: world keeps moving and blinking ship rises in from bottom center
+        self:updateWorld(dt, false)
+        self.player:updateTimers(dt)
+        self.player:setContinueRiseProgress(self.resumeTimer / CONTINUE_SPINUP_DURATION)
+    end
+    -- Pause Resume: world stays completely frozen until GO!
 
-    self.continueTimer = self.continueTimer + dt
+    self.resumeTimer = self.resumeTimer + dt
     local music = gSounds['battle_music']
 
-    -- rise ship smoothly from bottom center during spin-up
-    self.player:setContinueRiseProgress(self.continueTimer / CONTINUE_SPINUP_DURATION)
-
-    if self.continueSubphase == 'spinup' then
-        local t = math.min(1, self.continueTimer / CONTINUE_SPINUP_DURATION)
+    if self.resumeSubphase == 'spinup' then
+        local t = math.min(1, self.resumeTimer / CONTINUE_SPINUP_DURATION)
         if music then
             local pitch = DEATH_MIN_PITCH + (1.0 - DEATH_MIN_PITCH) * t
             music:setPitch(pitch)
             local volMult = math.min(1, t / 0.25)
             music:setVolume(gSettings:getMusicVolume() * volMult)
+            self.lastMusicPos = music:tell()
         end
         self.countdownLabel = nil
 
@@ -355,50 +400,59 @@ function PlayState:updateContinuing(dt)
             if music then
                 music:setPitch(1.0)
                 music:setVolume(gSettings:getMusicVolume())
-                self.lastMusicBeat = math.floor(music:tell() / self.beatDuration)
-            else
-                self.lastMusicBeat = 0
+                self.lastMusicPos = music:tell()
             end
-            self.fullSpeedBeatsCounted = 0
-            self.countdownBeatsCounted = 0
-            self.continueSubphase = 'pre_beats'
+            self.resumeSubphase = 'countdown'
+            self.countdownLabel = '3'
         end
         return
     end
 
-    -- At 100% speed: step strictly on actual music beat crossings from music:tell()
+    -- At 100% speed on the final 3 beats of the track:
+    -- 3 beats left -> '3', 2 beats left -> '2', 1 beat left -> '1', loop wrap (0.0) -> 'GO!'
     if music then
         music:setPitch(1.0)
         music:setVolume(gSettings:getMusicVolume())
-    end
+        local dur = music:getDuration() or 9.6
+        local pos = music:tell()
+        local wrapped = (pos < self.lastMusicPos - 1.0)
+        self.lastMusicPos = pos
 
-    local currentBeat = music and math.floor(music:tell() / self.beatDuration)
-        or math.floor(self.continueTimer / self.beatDuration)
-
-    if currentBeat ~= self.lastMusicBeat then
-        self.lastMusicBeat = currentBeat
-
-        if self.continueSubphase == 'pre_beats' then
-            self.fullSpeedBeatsCounted = self.fullSpeedBeatsCounted + 1
-            -- wait at least 4 full-speed beats before starting the 4-beat 3-2-1-GO!
-            if self.fullSpeedBeatsCounted >= CONTINUE_PRE_COUNTDOWN_BEATS then
-                self.continueSubphase = 'countdown'
-                self.countdownBeatsCounted = 1
+        if wrapped then
+            -- exact loop boundary downbeat -> GO!
+            self.countdownLabel = nil
+            self.goBannerTimer = self.beatDuration -- disappears 1 beat later
+            if isContinue then
+                self.player.invulnTimer = CONTINUE_GO_IFRAMES
+            end
+            self.phase = 'playing'
+        else
+            local remaining = dur - pos
+            if remaining <= self.beatDuration then
+                self.countdownLabel = '1'
+            elseif remaining <= self.beatDuration * 2 then
+                self.countdownLabel = '2'
+            else
                 self.countdownLabel = '3'
             end
-        elseif self.continueSubphase == 'countdown' then
-            self.countdownBeatsCounted = self.countdownBeatsCounted + 1
-            if self.countdownBeatsCounted == 2 then
-                self.countdownLabel = '2'
-            elseif self.countdownBeatsCounted == 3 then
-                self.countdownLabel = '1'
-            else
-                -- 4th beat: GO! Resume gameplay immediately with 1s continuing invincibility
-                self.countdownLabel = nil
-                self.goBannerTimer = self.beatDuration -- disappears on the 5th beat
+        end
+    else
+        -- fallback if audio unavailable
+        local elapsed = self.resumeTimer - CONTINUE_SPINUP_DURATION
+        local step = math.floor(elapsed / self.beatDuration)
+        if step == 0 then
+            self.countdownLabel = '3'
+        elseif step == 1 then
+            self.countdownLabel = '2'
+        elseif step == 2 then
+            self.countdownLabel = '1'
+        else
+            self.countdownLabel = nil
+            self.goBannerTimer = self.beatDuration
+            if isContinue then
                 self.player.invulnTimer = CONTINUE_GO_IFRAMES
-                self.phase = 'playing'
             end
+            self.phase = 'playing'
         end
     end
 end
@@ -409,7 +463,6 @@ function PlayState:update(dt)
     end
 
     if self.phase == 'game_over' then
-        -- world stays alive behind the Game Over overlay (background, boss, shots, sparks, pickups, dead ship)
         self:updateWorld(dt, false)
         self.player:updateDeadDrift(dt)
         self.gameOverMenu:update(dt)
@@ -417,11 +470,13 @@ function PlayState:update(dt)
     end
 
     if self.paused then
+        -- world stays frozen while paused, but music finishes its smeared slowdown
+        self:updatePauseSlowdown(dt)
         if self.inVolumeMenu then
             self.volumePanel:update(dt)
         else
             if love.keyboard.wasPressed('escape') or love.keyboard.wasPressed('p') then
-                self:setPaused(false)
+                self:beginPauseResume()
                 return
             end
             self.pauseMenu:update(dt)
@@ -429,8 +484,8 @@ function PlayState:update(dt)
         return
     end
 
-    if love.keyboard.wasPressed('escape') or love.keyboard.wasPressed('p') then
-        self:setPaused(true)
+    if self.phase == 'playing' and (love.keyboard.wasPressed('escape') or love.keyboard.wasPressed('p')) then
+        self:beginPause()
         return
     end
 
@@ -438,7 +493,10 @@ function PlayState:update(dt)
         self:updateDying(dt)
         return
     elseif self.phase == 'continuing' then
-        self:updateContinuing(dt)
+        self:updateResumeSpinup(dt, true)
+        return
+    elseif self.phase == 'resuming_pause' then
+        self:updateResumeSpinup(dt, false)
         return
     end
 
@@ -513,7 +571,7 @@ function PlayState:render()
 
     self.player:render()
 
-    -- Continue beat-synced countdown (3, 2, 1) or GO! banner
+    -- Beat-synced countdown (3, 2, 1) or GO! banner (for both Continue and Pause Resume)
     local bannerText = self.countdownLabel or (self.goBannerTimer > 0 and 'GO!' or nil)
     if bannerText then
         love.graphics.setFont(gFonts['large'])
@@ -538,7 +596,7 @@ function PlayState:render()
 
         local disabled, total = self.boss:getDisabledCount()
         love.graphics.setColor(0, 0, 0, 0.72)
-        love.graphics.rectangle('fill', 12, 12, 370, 215, 8, 8)
+        love.graphics.rectangle('fill', 12, 12, 380, 215, 8, 8)
         love.graphics.setFont(gFonts['body'])
         love.graphics.setColor(0.35, 1, 0.5, 1)
         love.graphics.print(
@@ -546,7 +604,7 @@ function PlayState:render()
                 'DEBUG [F1]  |  FPS: %d  |  %s\n' ..
                 'Battle: %d (1/2/3)  |  Parts: %d/%d (tot %d)\n' ..
                 'HP: %d/%d  |  Lives: %d  |  Shield: %s (B)\n' ..
-                'Shot Lvl: %d/5  |  Rate Mult: %.2fx\n' ..
+                'Shot Lvl: %d/%d (target)  |  Rate: %.2fx\n' ..
                 'Press H to test hit/death  |  Phase: %s',
                 love.timer.getFPS(),
                 self.difficulty,
@@ -556,6 +614,7 @@ function PlayState:render()
                 self.extraLives,
                 self.player.hasShield and 'ON' or 'off',
                 self.player.shotLevel,
+                self:getTargetShotLevel(),
                 self.boss.fireRateMultiplier,
                 self.phase
             ),

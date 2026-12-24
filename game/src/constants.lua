@@ -40,13 +40,12 @@ SHOT_STREAM_SPACING = 11       -- horizontal spacing between parallel shot strea
 PICKUP_FALL_SPEED = 110        -- virtual pixels per second downward
 PICKUP_RADIUS = 18
 
--- death slowdown & beat-synced Continue respawn tuning
-DEATH_SLOWDOWN_DURATION = 2.25  -- seconds for smeared music slowdown on death
+-- death/pause slowdown & beat-synced resume tuning
+DEATH_SLOWDOWN_DURATION = 2.25  -- seconds for smeared music slowdown on death / pause
 DEATH_POST_MUSIC_DELAY = 0.5    -- pause after music stops before Game Over pops up
-DEATH_MIN_PITCH = 0.15          -- lowest pitch before stopping on death
+DEATH_MIN_PITCH = 0.15          -- lowest pitch before stopping
 CONTINUE_SPINUP_DURATION = 2.0  -- seconds for reverse music spin-up to 100% speed
-CONTINUE_PRE_COUNTDOWN_BEATS = 4 -- full-speed beats before starting 3-2-1-GO!
-CONTINUE_GO_IFRAMES = 1.0       -- continuing invincibility after GO!
+CONTINUE_GO_IFRAMES = 1.0       -- continuing invincibility after GO! (Continue only, not Pause)
 BATTLE_BPM = 200                -- 32 primary beats per 9.60s First Crab Battle loop (0.30s/beat)
 
 -- boss sizing & sway (resolution-independent ratios based on native 773x602 crab art)
@@ -56,7 +55,7 @@ BOSS_WIDTH_RATIO = 0.58         -- boss rendered width as fraction of VIRTUAL_WI
 BOSS_SIDE_OVERHANG_RATIO = 0.12 -- side overhang as fraction of VIRTUAL_WIDTH
 BOSS_SWAY_SPEED = 115           -- virtual pixels per second
 BOSS_HIT_FLASH_DURATION = 0.06  -- Metal Slug 3 translucent orange hit-flash (seconds)
-BOSS_FIRE_RATE_SMOOTH = 1.5     -- smoothing speed for fire-rate ramp when parts disable
+BOSS_FIRE_RATE_SMOOTH = 0.5     -- gentle smoothing speed for fire-rate ramp when parts disable
 
 -- base part HP (scaled by difficulty)
 BOSS_PART_HP = {
