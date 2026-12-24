@@ -43,10 +43,10 @@ function PlayState:enter(params)
             end
         }
     }, {
-        startY = 460,
-        spacing = 82,
-        itemWidth = 560,
-        itemHeight = 60,
+        startY = 450,
+        spacing = 86,
+        itemWidth = 640,
+        itemHeight = 64,
         font = gFonts['medium']
     })
 

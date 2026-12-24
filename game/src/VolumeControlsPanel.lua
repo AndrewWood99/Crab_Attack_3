@@ -47,9 +47,9 @@ function VolumeControlsPanel:init(onBack)
         }
     }, {
         startY = 300,
-        spacing = 82,
-        itemWidth = 640,
-        itemHeight = 60,
+        spacing = 86,
+        itemWidth = 700,
+        itemHeight = 64,
         font = gFonts['medium']
     })
 end

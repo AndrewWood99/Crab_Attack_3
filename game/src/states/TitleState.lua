@@ -30,8 +30,13 @@ function TitleState:enter(params)
         {
             kind = 'toggle',
             label = 'Difficulty:',
+            options = DIFFICULTIES,
             value = function()
                 return gSettings:getDifficulty()
+            end,
+            dotCount = #DIFFICULTIES,
+            dotLevel = function()
+                return gSettings.difficultyIndex
             end,
             onSelect = function()
                 gSettings:nextDifficulty()
@@ -62,10 +67,10 @@ function TitleState:enter(params)
             end
         }
     }, {
-        startY = 450,
-        spacing = 86,
+        startY = 440,
+        spacing = 88,
         itemWidth = 600,
-        itemHeight = 64,
+        itemHeight = 68,
         font = gFonts['medium']
     })
 end

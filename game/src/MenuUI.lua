@@ -177,15 +177,57 @@ function MenuUI:render()
             elseif item.kind == 'toggle' then
                 local val = type(item.value) == 'function' and item.value() or item.value
                 local textY = y + (h - self.font:getHeight()) / 2
-                local splitX = x + math.floor(w * 0.54)
+
+                -- measure fixed label and widest possible option so label never shifts
+                local labelW = self.font:getWidth(label)
+                local maxValW = self.font:getWidth(val)
+                if item.options then
+                    for _, opt in ipairs(item.options) do
+                        maxValW = math.max(maxValW, self.font:getWidth(opt))
+                    end
+                end
+
+                local gap = 18
+                local dotsAreaW = item.dotCount and 48 or 0
+                local contentW = labelW + gap + maxValW
+                local startX = x + math.floor(((w - dotsAreaW) - contentW) / 2)
+                local valX = startX + labelW + gap
 
                 if isSelected then
                     love.graphics.setColor(1, 0.92, 0.45, 1)
                 else
                     love.graphics.setColor(0.95, 0.95, 0.95, 1)
                 end
-                love.graphics.print(label, x + 28, textY)
-                love.graphics.printf(val, splitX, textY, (x + w - 20) - splitX, 'center')
+                love.graphics.print(label, startX, textY)
+                love.graphics.printf(val, valX, textY, maxValW, 'center')
+
+                -- optional vertical pip dots on the right (bottom = 1, top = dotCount)
+                if item.dotCount and item.dotLevel then
+                    local count = item.dotCount
+                    local level = type(item.dotLevel) == 'function' and item.dotLevel() or item.dotLevel
+                    local dotX = x + w - 28
+                    local radius = 4
+                    local dotSpacing = 11
+                    local totalSpan = (count - 1) * dotSpacing
+                    local bottomY = y + h / 2 + totalSpan / 2
+
+                    for d = 1, count do
+                        local dotY = bottomY - (d - 1) * dotSpacing
+                        if d <= level then
+                            if isSelected then
+                                love.graphics.setColor(1, 0.88, 0.3, 1)
+                            else
+                                love.graphics.setColor(0.95, 0.95, 0.95, 1)
+                            end
+                            love.graphics.circle('fill', dotX, dotY, radius)
+                        else
+                            love.graphics.setColor(0.75, 0.82, 0.95, 0.25)
+                            love.graphics.circle('fill', dotX, dotY, radius)
+                            love.graphics.setColor(0.75, 0.82, 0.95, 0.55)
+                            love.graphics.circle('line', dotX, dotY, radius)
+                        end
+                    end
+                end
             else
                 if item.disabled then
                     love.graphics.setColor(0.5, 0.5, 0.5, 1)
