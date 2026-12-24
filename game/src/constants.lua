@@ -41,11 +41,13 @@ PICKUP_FALL_SPEED = 110        -- virtual pixels per second downward
 PICKUP_RADIUS = 18
 
 -- death slowdown & beat-synced Continue respawn tuning
-DEATH_SLOWDOWN_DURATION = 1.8  -- seconds for smeared music slowdown on death
-DEATH_MIN_PITCH = 0.15         -- lowest pitch before stopping on death
-CONTINUE_SPINUP_DURATION = 1.6 -- seconds for reverse music spin-up before 3-2-1-GO!
-CONTINUE_GO_IFRAMES = 1.0      -- continuing invincibility after GO!
-BATTLE_BPM = 150               -- First Crab Battle beat grid (~0.40s/beat; refined per track in Stage 6)
+DEATH_SLOWDOWN_DURATION = 2.25  -- seconds for smeared music slowdown on death
+DEATH_POST_MUSIC_DELAY = 0.5    -- pause after music stops before Game Over pops up
+DEATH_MIN_PITCH = 0.15          -- lowest pitch before stopping on death
+CONTINUE_SPINUP_DURATION = 2.0  -- seconds for reverse music spin-up to 100% speed
+CONTINUE_PRE_COUNTDOWN_BEATS = 4 -- full-speed beats before starting 3-2-1-GO!
+CONTINUE_GO_IFRAMES = 1.0       -- continuing invincibility after GO!
+BATTLE_BPM = 100                -- exact 16-beat grid of the 9.60s First Crab Battle loop (matches 200 BPM double-time)
 
 -- boss sizing & sway (resolution-independent ratios based on native 773x602 crab art)
 BOSS_NATIVE_WIDTH = 773

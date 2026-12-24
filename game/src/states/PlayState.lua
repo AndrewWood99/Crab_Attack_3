@@ -4,9 +4,9 @@
     -- PlayState Class --
 
     Stage 5: all 5 difficulty rules, player health & shield damage, boss contact
-    damage, death drift + smeared music slowdown, Game Over menu with lives
-    counter (Continue? X2 / Retry / Main Menu), and beat-synced reverse-spinup
-    Continue respawn (3, 2, 1, GO!).
+    damage, death drift + smeared music slowdown, live-world Game Over menu with
+    lives counter (Continue? X2 / Retry / Main Menu), and beat-synced reverse-spinup
+    Continue respawn (4 full-speed beats -> 3, 2, 1, GO!).
 ]]
 
 PlayState = Class{__includes = BaseState}
@@ -35,6 +35,10 @@ function PlayState:enter(params)
     self.deathTimer = 0
     self.deathMusicPos = 0
     self.continueTimer = 0
+    self.continueSubphase = nil -- 'spinup', 'pre_beats', 'countdown'
+    self.lastMusicBeat = nil
+    self.fullSpeedBeatsCounted = 0
+    self.countdownBeatsCounted = 0
     self.beatDuration = 60 / BATTLE_BPM
     self.countdownLabel = nil
     self.goBannerTimer = 0
@@ -205,21 +209,30 @@ function PlayState:beginContinue()
     self.extraLives = math.max(0, self.extraLives - 1)
     self.phase = 'continuing'
     self.continueTimer = 0
+    self.continueSubphase = 'spinup'
+    self.lastMusicBeat = nil
+    self.fullSpeedBeatsCounted = 0
+    self.countdownBeatsCounted = 0
     self.countdownLabel = nil
     self.goBannerTimer = 0
+
     self.player:beginContinueRespawn()
 
+    -- fade away any on-screen shield pickup if the player respawns with a shield
+    if self.activePickup and self.activePickup.kind == 'shield' and self.player.hasShield then
+        self.activePickup:startFadeOut()
+    end
+
     -- seek battle music before the nearest beat to deathMusicPos so reverse spin-up
-    -- reaches 100% pitch exactly 4 beats before the resume beat
+    -- plus 4 full-speed beats + 4-beat countdown (3, 2, 1, GO!) lands on-beat
     local music = gSounds['battle_music']
     if music then
         local dur = music:getDuration()
         local beatDur = self.beatDuration
         local nearestBeat = math.floor(self.deathMusicPos / beatDur + 0.5) * beatDur
-        local countdownStart = nearestBeat - 4 * beatDur
-        -- average pitch during linear spin-up from DEATH_MIN_PITCH to 1.0
+        local totalFullSpeedBeats = CONTINUE_PRE_COUNTDOWN_BEATS + 4
         local spinupAudioAdvance = CONTINUE_SPINUP_DURATION * ((DEATH_MIN_PITCH + 1.0) / 2)
-        local startPos = countdownStart - spinupAudioAdvance
+        local startPos = nearestBeat - totalFullSpeedBeats * beatDur - spinupAudioAdvance
         if dur and dur > 0 then
             startPos = startPos % dur
         else
@@ -234,19 +247,64 @@ function PlayState:beginContinue()
     end
 end
 
-function PlayState:updateDying(dt)
+-- keeps the world alive (background, boss sway, in-flight shots, sparks, pickups)
+-- across playing, dying, game_over, and continuing phases
+function PlayState:updateWorld(dt, allowPickupCollect)
     self.background:update(dt)
-    self.boss:update(dt) -- crab keeps moving/attacking as if player were alive
-    self.player:updateDeadDrift(dt)
+    self.boss:update(dt)
 
-    -- existing shots still finish flying off screen
+    -- update in-flight player shots (still resolve impacts if already fired)
     for i = #self.shots, 1, -1 do
         local shot = self.shots[i]
         shot:update(dt)
+
+        local hit, damaged, justDisabledPart = self.boss:handleShot(shot)
+        if hit then
+            table.insert(self.sparks, {
+                x = shot.x + shot.width / 2,
+                y = shot.y,
+                timer = 0.08,
+                glancing = not damaged
+            })
+            shot.remove = true
+
+            if justDisabledPart then
+                self:onPartDisabled(justDisabledPart)
+            end
+        end
+
         if shot.remove then
             table.remove(self.shots, i)
         end
     end
+
+    -- update active pickup (drifts down even during dying / game over / continue)
+    if self.activePickup then
+        self.activePickup:update(dt)
+        if allowPickupCollect and self.activePickup:collidesPlayer(self.player) then
+            if self.activePickup.kind == 'firepower' then
+                self.player:upgradeFirepower()
+            else
+                self.player:grantShield()
+            end
+            self.activePickup = nil
+        elseif self.activePickup.remove then
+            self.activePickup = nil
+        end
+    end
+
+    -- update brief hit sparks / explosions so they never freeze on death
+    for i = #self.sparks, 1, -1 do
+        self.sparks[i].timer = self.sparks[i].timer - dt
+        if self.sparks[i].timer <= 0 then
+            table.remove(self.sparks, i)
+        end
+    end
+end
+
+function PlayState:updateDying(dt)
+    self:updateWorld(dt, false)
+    self.player:updateDeadDrift(dt)
 
     self.deathTimer = self.deathTimer + dt
     local t = math.min(1, self.deathTimer / DEATH_SLOWDOWN_DURATION)
@@ -256,7 +314,6 @@ function PlayState:updateDying(dt)
         -- smeared pitch/speed slowdown to an unsatisfying stop
         local pitch = 1.0 + (DEATH_MIN_PITCH - 1.0) * t
         music:setPitch(math.max(DEATH_MIN_PITCH, pitch))
-        -- gently fade volume over the final 25% so there is no click when stopping
         local volMult = t > 0.75 and (1 - (t - 0.75) / 0.25) or 1.0
         music:setVolume(gSettings:getMusicVolume() * math.max(0, volMult))
 
@@ -267,15 +324,15 @@ function PlayState:updateDying(dt)
         end
     end
 
-    if t >= 1 then
+    -- wait an extra DEATH_POST_MUSIC_DELAY (0.5s) after music stops before Game Over pops up
+    if self.deathTimer >= DEATH_SLOWDOWN_DURATION + DEATH_POST_MUSIC_DELAY then
         self.phase = 'game_over'
         self:rebuildGameOverMenu()
     end
 end
 
 function PlayState:updateContinuing(dt)
-    self.background:update(dt)
-    self.boss:update(dt)
+    self:updateWorld(dt, false)
     self.player:updateTimers(dt)
 
     self.continueTimer = self.continueTimer + dt
@@ -284,9 +341,8 @@ function PlayState:updateContinuing(dt)
     -- rise ship smoothly from bottom center during spin-up
     self.player:setContinueRiseProgress(self.continueTimer / CONTINUE_SPINUP_DURATION)
 
-    if self.continueTimer < CONTINUE_SPINUP_DURATION then
-        -- reverse music spin-up toward 100% speed
-        local t = self.continueTimer / CONTINUE_SPINUP_DURATION
+    if self.continueSubphase == 'spinup' then
+        local t = math.min(1, self.continueTimer / CONTINUE_SPINUP_DURATION)
         if music then
             local pitch = DEATH_MIN_PITCH + (1.0 - DEATH_MIN_PITCH) * t
             music:setPitch(pitch)
@@ -294,28 +350,55 @@ function PlayState:updateContinuing(dt)
             music:setVolume(gSettings:getMusicVolume() * volMult)
         end
         self.countdownLabel = nil
-    else
-        -- music at 100% speed: 4-beat countdown (3 -> 2 -> 1 -> GO!)
-        if music then
-            music:setPitch(1.0)
-            music:setVolume(gSettings:getMusicVolume())
+
+        if t >= 1 then
+            if music then
+                music:setPitch(1.0)
+                music:setVolume(gSettings:getMusicVolume())
+                self.lastMusicBeat = math.floor(music:tell() / self.beatDuration)
+            else
+                self.lastMusicBeat = 0
+            end
+            self.fullSpeedBeatsCounted = 0
+            self.countdownBeatsCounted = 0
+            self.continueSubphase = 'pre_beats'
         end
+        return
+    end
 
-        local elapsed = self.continueTimer - CONTINUE_SPINUP_DURATION
-        local beatIndex = math.floor(elapsed / self.beatDuration) -- 0='3', 1='2', 2='1', 3='GO!'
+    -- At 100% speed: step strictly on actual music beat crossings from music:tell()
+    if music then
+        music:setPitch(1.0)
+        music:setVolume(gSettings:getMusicVolume())
+    end
 
-        if beatIndex == 0 then
-            self.countdownLabel = '3'
-        elseif beatIndex == 1 then
-            self.countdownLabel = '2'
-        elseif beatIndex == 2 then
-            self.countdownLabel = '1'
-        else
-            -- 4th beat: GO! Resume gameplay immediately with 1s continuing invincibility
-            self.countdownLabel = nil
-            self.goBannerTimer = self.beatDuration -- disappears on the 5th beat
-            self.player.invulnTimer = CONTINUE_GO_IFRAMES
-            self.phase = 'playing'
+    local currentBeat = music and math.floor(music:tell() / self.beatDuration)
+        or math.floor(self.continueTimer / self.beatDuration)
+
+    if currentBeat ~= self.lastMusicBeat then
+        self.lastMusicBeat = currentBeat
+
+        if self.continueSubphase == 'pre_beats' then
+            self.fullSpeedBeatsCounted = self.fullSpeedBeatsCounted + 1
+            -- wait at least 4 full-speed beats before starting the 4-beat 3-2-1-GO!
+            if self.fullSpeedBeatsCounted >= CONTINUE_PRE_COUNTDOWN_BEATS then
+                self.continueSubphase = 'countdown'
+                self.countdownBeatsCounted = 1
+                self.countdownLabel = '3'
+            end
+        elseif self.continueSubphase == 'countdown' then
+            self.countdownBeatsCounted = self.countdownBeatsCounted + 1
+            if self.countdownBeatsCounted == 2 then
+                self.countdownLabel = '2'
+            elseif self.countdownBeatsCounted == 3 then
+                self.countdownLabel = '1'
+            else
+                -- 4th beat: GO! Resume gameplay immediately with 1s continuing invincibility
+                self.countdownLabel = nil
+                self.goBannerTimer = self.beatDuration -- disappears on the 5th beat
+                self.player.invulnTimer = CONTINUE_GO_IFRAMES
+                self.phase = 'playing'
+            end
         end
     end
 end
@@ -326,6 +409,9 @@ function PlayState:update(dt)
     end
 
     if self.phase == 'game_over' then
+        -- world stays alive behind the Game Over overlay (background, boss, shots, sparks, pickups, dead ship)
+        self:updateWorld(dt, false)
+        self.player:updateDeadDrift(dt)
         self.gameOverMenu:update(dt)
         return
     end
@@ -369,7 +455,6 @@ function PlayState:update(dt)
                 self.player.hasShield = not self.player.hasShield
             end
         elseif love.keyboard.wasPressed('h') then
-            -- simulate a hit immediately for testing HP, shield, death, and Continue
             self:handlePlayerHit()
             if self.phase ~= 'playing' then return end
         end
@@ -379,9 +464,7 @@ function PlayState:update(dt)
         self.goBannerTimer = math.max(0, self.goBannerTimer - dt)
     end
 
-    self.background:update(dt)
     self.player:update(dt)
-    self.boss:update(dt)
 
     -- always-on auto-fire straight ahead (1..5 streams)
     self.fireTimer = self.fireTimer + dt
@@ -393,53 +476,7 @@ function PlayState:update(dt)
         end
     end
 
-    -- update player shots and check collisions against boss parts
-    for i = #self.shots, 1, -1 do
-        local shot = self.shots[i]
-        shot:update(dt)
-
-        local hit, damaged, justDisabledPart = self.boss:handleShot(shot)
-        if hit then
-            table.insert(self.sparks, {
-                x = shot.x + shot.width / 2,
-                y = shot.y,
-                timer = 0.08,
-                glancing = not damaged
-            })
-            shot.remove = true
-
-            if justDisabledPart then
-                self:onPartDisabled(justDisabledPart)
-            end
-        end
-
-        if shot.remove then
-            table.remove(self.shots, i)
-        end
-    end
-
-    -- update active pickup (max 1 on screen at a time)
-    if self.activePickup then
-        self.activePickup:update(dt)
-        if self.activePickup:collidesPlayer(self.player) then
-            if self.activePickup.kind == 'firepower' then
-                self.player:upgradeFirepower()
-            else
-                self.player:grantShield()
-            end
-            self.activePickup = nil
-        elseif self.activePickup.remove then
-            self.activePickup = nil
-        end
-    end
-
-    -- update brief hit sparks
-    for i = #self.sparks, 1, -1 do
-        self.sparks[i].timer = self.sparks[i].timer - dt
-        if self.sparks[i].timer <= 0 then
-            table.remove(self.sparks, i)
-        end
-    end
+    self:updateWorld(dt, true)
 
     -- boss contact damage (no invisible ceiling)
     self.playerTouchingBoss = self.boss:collidesPlayer(self.player)
