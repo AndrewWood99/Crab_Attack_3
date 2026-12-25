@@ -86,14 +86,11 @@ function love.load()
     ]])
     gDamageShader = okDmg and dmgShader or nil
 
-    gSounds = {
-        ['title_music'] = love.audio.newSource('music/title.mp3', 'stream'),
-        -- 'static' decodes short battle loops into RAM so music:tell() has zero
-        -- streaming buffer lookahead and 3-2-1-GO! lands on the exact downbeat
-        ['battle_music'] = love.audio.newSource('music/battle_test.mp3', 'static')
-    }
-    gSounds['title_music']:setLooping(true)
-    gSounds['battle_music']:setLooping(true)
+    -- music manager handling all 8 stages, seamless loops, transitions, and beat sync
+    gMusic = MusicManager()
+
+    -- sound effects table (populated in Stage 11)
+    gSounds = {}
 
     -- player settings (difficulty + audio volumes)
     gSettings = Settings()
@@ -145,6 +142,7 @@ function love.mouse.wasPressed(button)
 end
 
 function love.update(dt)
+    gMusic:update(dt)
     gStateMachine:update(dt)
 
     -- reset per-frame input tables
