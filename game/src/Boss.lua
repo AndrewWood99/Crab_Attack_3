@@ -187,6 +187,7 @@ end
 function Boss:setBattleStage(battleNum)
     self.battleStage = battleNum
     self.pendingFinalPart = nil
+    self.secretDamageLock = false
     local breaksOff = (battleNum == 3)
 
     local function resetTargetPart(part, active)
@@ -340,6 +341,21 @@ function Boss:handleShot(shot)
         local stopsShot = part.blocksShots and (part.state == 'active')
         if stopsShot and part:collidesShot(shot, self.x, self.y, self.scale) then
             if part.targetable then
+                -- Battle 2 secret lock: after 3rd part is disabled, remaining parts
+                -- secretly stop taking damage (still flash!) until pt4 begins playing
+                if self.secretDamageLock then
+                    part.hitFlashTimer = BOSS_HIT_FLASH_DURATION
+                    return true, true, nil, false
+                end
+
+                -- Battle 2 5th-part protection: the last remaining part can NEVER be
+                -- disabled so the screen-clear attack visibly interrupts the battle
+                if self.battleStage == 2 and self:getActiveStagePartCount() == 1 then
+                    part.hp = math.max(1, part.hp - (shot.damage or 1))
+                    part.hitFlashTimer = BOSS_HIT_FLASH_DURATION
+                    return true, true, nil, false
+                end
+
                 -- Hidden sync wait (Battles 1 & 3): when the LAST active part would hit 0 HP,
                 -- hold it at 1 HP so the player keeps visibly hitting/flashing it until the
                 -- current music clip ends, then break it cleanly on the downbeat!

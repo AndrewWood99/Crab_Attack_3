@@ -169,26 +169,43 @@ function PlayState:startBattleStage(battleNum)
 end
 
 function PlayState:beginPause()
+    -- remember whether we paused from gameplay or a cutscene (keep previous phase if re-pausing mid-resume)
+    if self.phase ~= 'resuming_pause' then
+        self.prePausePhase = self.phase
+        self.pausedTrackPos = gMusic:getTime()
+    end
     self.paused = true
     self.inVolumeMenu = false
+    self.goBannerTimer = 0 -- clear any lingering GO! banner immediately
     gMusic:startSlowdown(DEATH_SLOWDOWN_DURATION)
 end
 
 function PlayState:beginPauseResume()
     self.paused = false
     self.inVolumeMenu = false
+    self.goBannerTimer = 0
     self.phase = 'resuming_pause'
     self.resumeTimer = 0
-    gMusic:startTailSpinup(CONTINUE_SPINUP_DURATION, function()
-        self.goBannerTimer = self.beatDuration
-        self.phase = 'playing'
-    end)
+
+    local resumePhase = self.prePausePhase or 'playing'
+    if resumePhase == 'cutscene' then
+        gMusic:startCutsceneResume(self.pausedTrackPos or 0, CONTINUE_SPINUP_DURATION, function()
+            self.goBannerTimer = self.beatDuration
+            self.phase = 'cutscene'
+        end)
+    else
+        gMusic:startTailSpinup(CONTINUE_SPINUP_DURATION, function()
+            self.goBannerTimer = self.beatDuration
+            self.phase = 'playing'
+        end)
+    end
 end
 
 function PlayState:beginContinue()
     self.extraLives = math.max(0, self.extraLives - 1)
     self.phase = 'continuing'
     self.resumeTimer = 0
+    self.goBannerTimer = 0
     self.player:beginContinueRespawn()
 
     -- fade away any on-screen shield pickup if the player respawns with a shield
@@ -243,20 +260,19 @@ function PlayState:onPartDisabled(part)
         end
     end
 
-    -- Battle 2 music escalation thresholds (3/5 -> pt4, 4/5 -> 1 final loop of pt4)
+    -- Battle 2 music escalation thresholds:
+    -- 3/5 -> secretly lock remaining parts from taking damage until pt4 starts!
+    -- 4/5 (once on pt4) -> 1 final loop of pt4 with Crab's climax dialogue
     if self.boss.battleStage == 2 then
         local disabled = self.boss:getDisabledCount()
         if disabled >= 3 and not self.battle2Pt4Armed then
             self.battle2Pt4Armed = true
+            self.boss.secretDamageLock = true
             gMusic:queueTransition(function()
+                self.boss.secretDamageLock = false
                 gMusic:playLoop('battle2_pt4')
-                -- if player already hit 4/5 before pt4 started, arm final loop immediately
-                if self.boss:getDisabledCount() >= 4 and not self.battle2FinalLoopArmed then
-                    self:armBattle2FinalLoop()
-                end
             end)
-        end
-        if disabled >= 4 and gMusic:getCurrentTrack() == 'battle2_pt4' and not self.battle2FinalLoopArmed then
+        elseif disabled >= 4 and gMusic:getCurrentTrack() == 'battle2_pt4' and not self.battle2FinalLoopArmed then
             self:armBattle2FinalLoop()
         end
     end
@@ -341,7 +357,7 @@ function PlayState:updateWorld(dt, allowPickupCollect)
             if justDisabledPart then
                 self:onPartDisabled(justDisabledPart)
             end
-            if stageEndReady then
+            if stageEndReady and self.phase == 'playing' and not self.player.dead then
                 self:onHiddenStageThreshold()
             end
         end
@@ -426,7 +442,7 @@ function PlayState:update(dt)
         return
     end
 
-    if (self.phase == 'playing' or self.phase == 'cutscene')
+    if (self.phase == 'playing' or self.phase == 'cutscene' or self.phase == 'resuming_pause')
         and (love.keyboard.wasPressed('escape') or love.keyboard.wasPressed('p')) then
         self:beginPause()
         return
@@ -445,6 +461,9 @@ function PlayState:update(dt)
         -- world stays completely frozen until MusicManager fires GO!
         return
     elseif self.phase == 'cutscene' then
+        if self.goBannerTimer > 0 then
+            self.goBannerTimer = math.max(0, self.goBannerTimer - dt)
+        end
         self.background:update(dt)
         self.dialogue:update(dt)
         if self.timeline then

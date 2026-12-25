@@ -9,8 +9,8 @@
       - Non-looping cutscene tracks with onFinish callbacks
       - Hidden end-of-track stage transitions (queueTransition)
       - Final-loop trigger (queueFinalLoop for Stage 5 pt4)
-      - Smeared pitch slowdown (Death / Pause)
-      - Tail reverse spin-up + exact downbeat 3-2-1-GO! resume
+      - Smeared pitch slowdown (Death / Pause) -> holds in 'stopped' mode
+      - Tail reverse spin-up + exact downbeat 3-2-1-GO! resume (and cutscene resume)
 ]]
 
 MusicManager = Class{}
@@ -57,17 +57,20 @@ function MusicManager:init()
     self.finalLoopState = nil -- { phase = 'waiting'|'playing', onStart, onEnd }
 
     -- slowdown & spin-up state
-    self.mode = 'normal'      -- 'normal', 'slowdown', 'spinup', 'countdown'
+    -- 'normal', 'slowdown', 'stopped', 'spinup', 'countdown'
+    self.mode = 'stopped'
+    self.currentPitch = 1.0
+    self.slowdownStartPitch = 1.0
     self.slowdownTimer = 0
     self.slowdownDuration = DEATH_SLOWDOWN_DURATION
     self.onSlowdownDone = nil
 
     self.spinupTimer = 0
     self.spinupDuration = CONTINUE_SPINUP_DURATION
+    self.spinupTargetPos = nil -- nil = loop tail boundary; number = cutscene resume position
     self.countdownLabel = nil
     self.onGoCallback = nil
     self.lastPos = 0
-    self.clipWrapped = false
 end
 
 function MusicManager:setVolume(vol)
@@ -88,8 +91,10 @@ function MusicManager:stopAll()
     self.sequence = nil
     self.queuedTransition = nil
     self.finalLoopState = nil
-    self.mode = 'normal'
+    self.mode = 'stopped'
+    self.currentPitch = 1.0
     self.countdownLabel = nil
+    self.onGoCallback = nil
 end
 
 function MusicManager:startClip(key, looping)
@@ -103,13 +108,13 @@ function MusicManager:startClip(key, looping)
 
     self.currentKey = key
     self.currentSource = src
+    self.currentPitch = 1.0
     src:setLooping(looping == true)
     src:setPitch(1.0)
     src:setVolume(self.volume)
     src:stop()
     src:play()
     self.lastPos = 0
-    self.clipWrapped = false
 end
 
 function MusicManager:playLoop(key)
@@ -121,8 +126,6 @@ function MusicManager:playLoop(key)
     self.finalLoopState = nil
     self.mode = 'normal'
     self.countdownLabel = nil
-    -- do not use native looping when we may queue end-of-track transitions;
-    -- only 'title' uses native looping directly
     local nativeLoop = (key == 'title')
     self:startClip(key, nativeLoop)
 end
@@ -171,17 +174,32 @@ function MusicManager:queueFinalLoop(onStartFinal, onEndFinal)
     }
 end
 
+-- Smeared slowdown from current pitch down to DEATH_MIN_PITCH, then holds in 'stopped'
+-- (never auto-resumes or fires end-of-track transitions while stopped!)
 function MusicManager:startSlowdown(duration, onComplete)
+    self.countdownLabel = nil
+    self.onGoCallback = nil
+
+    if not self.currentSource or not self.currentSource:isPlaying() then
+        self.mode = 'stopped'
+        self.currentPitch = 1.0
+        if onComplete then onComplete() end
+        return
+    end
+
     self.mode = 'slowdown'
+    self.slowdownStartPitch = self.currentPitch or 1.0
     self.slowdownTimer = 0
-    self.slowdownDuration = duration or DEATH_SLOWDOWN_DURATION
+    -- scale duration proportionally if re-pausing mid-spinup
+    local pitchSpan = math.max(0.05, (self.slowdownStartPitch - DEATH_MIN_PITCH) / (1.0 - DEATH_MIN_PITCH))
+    self.slowdownDuration = (duration or DEATH_SLOWDOWN_DURATION) * pitchSpan
     self.onSlowdownDone = onComplete
 end
 
--- Spins up from the tail of the current clip so 100% speed hits just before 3 beats
--- remain ('3' -> '2' -> '1'), and fires onGo right on the next clip's downbeat!
+-- Spins up from the tail of the current looping clip so 100% speed hits just before
+-- 3 beats remain ('3' -> '2' -> '1'), and fires onGo right on the next clip's downbeat!
 function MusicManager:startTailSpinup(duration, onGo)
-    if not self.currentKey then
+    if not self.currentKey or not self.currentSource then
         if onGo then onGo() end
         return
     end
@@ -189,6 +207,7 @@ function MusicManager:startTailSpinup(duration, onGo)
     self.mode = 'spinup'
     self.spinupTimer = 0
     self.spinupDuration = duration or CONTINUE_SPINUP_DURATION
+    self.spinupTargetPos = nil
     self.countdownLabel = nil
     self.onGoCallback = onGo
 
@@ -200,12 +219,46 @@ function MusicManager:startTailSpinup(duration, onGo)
 
     src:setLooping(false)
     src:stop()
+    self.currentPitch = DEATH_MIN_PITCH
     src:setPitch(DEATH_MIN_PITCH)
     src:setVolume(self.volume)
     src:play()
     src:seek(startPos)
     self.lastPos = startPos
-    self.clipWrapped = false
+end
+
+-- Resumes a paused non-looping cutscene from `savedPos` with reverse spin-up + 3-2-1-GO!
+function MusicManager:startCutsceneResume(savedPos, duration, onGo)
+    if not self.currentKey or not self.currentSource then
+        if onGo then onGo() end
+        return
+    end
+
+    self.mode = 'spinup'
+    self.spinupTimer = 0
+    self.spinupDuration = duration or CONTINUE_SPINUP_DURATION
+    self.spinupTargetPos = math.max(0, savedPos or 0)
+    self.countdownLabel = nil
+    self.onGoCallback = onGo
+
+    local src = self.currentSource
+    local beatDur = self.beatDuration
+    local spinupAudioAdvance = self.spinupDuration * ((DEATH_MIN_PITCH + 1.0) / 2)
+    -- back up before savedPos if room allows; clamp at 0 if near the start of a cutscene
+    local startPos = math.max(0, self.spinupTargetPos - 3.0 * beatDur - spinupAudioAdvance)
+    -- ensure targetPos is at least 3 beats + spinup ahead of startPos if near 0
+    if self.spinupTargetPos < startPos + spinupAudioAdvance + 3.0 * beatDur then
+        self.spinupTargetPos = startPos + spinupAudioAdvance + 3.0 * beatDur
+    end
+
+    src:setLooping(false)
+    src:stop()
+    self.currentPitch = DEATH_MIN_PITCH
+    src:setPitch(DEATH_MIN_PITCH)
+    src:setVolume(self.volume)
+    src:play()
+    src:seek(startPos)
+    self.lastPos = startPos
 end
 
 function MusicManager:getCurrentTrack()
@@ -268,6 +321,7 @@ function MusicManager:advanceNextClip()
         self.seqIndex = 1
         self:startClip(self.sequence[1], false)
     else
+        self.mode = 'stopped'
         local cb = self.onSequenceFinish
         self.onSequenceFinish = nil
         if cb then cb() end
@@ -275,22 +329,27 @@ function MusicManager:advanceNextClip()
 end
 
 function MusicManager:update(dt)
-    if not self.currentSource then return end
+    if not self.currentSource or self.mode == 'stopped' then
+        return
+    end
 
     if self.mode == 'slowdown' then
         self.slowdownTimer = self.slowdownTimer + dt
-        local t = math.min(1, self.slowdownTimer / self.slowdownDuration)
+        local t = math.min(1, self.slowdownTimer / math.max(0.01, self.slowdownDuration))
         if self.currentSource:isPlaying() then
-            local pitch = 1.0 + (DEATH_MIN_PITCH - 1.0) * t
-            self.currentSource:setPitch(math.max(DEATH_MIN_PITCH, pitch))
+            local pitch = self.slowdownStartPitch + (DEATH_MIN_PITCH - self.slowdownStartPitch) * t
+            self.currentPitch = math.max(DEATH_MIN_PITCH, pitch)
+            self.currentSource:setPitch(self.currentPitch)
             local volMult = t > 0.75 and (1 - (t - 0.75) / 0.25) or 1.0
             self.currentSource:setVolume(self.volume * math.max(0, volMult))
         end
         if t >= 1 then
             self.currentSource:stop()
+            self.currentPitch = 1.0
             self.currentSource:setPitch(1.0)
             self.currentSource:setVolume(self.volume)
-            self.mode = 'normal'
+            -- stay silent in 'stopped' mode until explicitly resumed!
+            self.mode = 'stopped'
             local cb = self.onSlowdownDone
             self.onSlowdownDone = nil
             if cb then cb() end
@@ -301,13 +360,14 @@ function MusicManager:update(dt)
     if self.mode == 'spinup' then
         self.spinupTimer = self.spinupTimer + dt
         local t = math.min(1, self.spinupTimer / self.spinupDuration)
-        local pitch = DEATH_MIN_PITCH + (1.0 - DEATH_MIN_PITCH) * t
-        self.currentSource:setPitch(pitch)
+        self.currentPitch = DEATH_MIN_PITCH + (1.0 - DEATH_MIN_PITCH) * t
+        self.currentSource:setPitch(self.currentPitch)
         local volMult = math.min(1, t / 0.25)
         self.currentSource:setVolume(self.volume * volMult)
         self.lastPos = self.currentSource:tell() or self.lastPos
 
         if t >= 1 then
+            self.currentPitch = 1.0
             self.currentSource:setPitch(1.0)
             self.currentSource:setVolume(self.volume)
             self.mode = 'countdown'
@@ -317,22 +377,28 @@ function MusicManager:update(dt)
     end
 
     if self.mode == 'countdown' then
+        self.currentPitch = 1.0
         self.currentSource:setPitch(1.0)
         self.currentSource:setVolume(self.volume)
         local dur = self:getDuration()
         local pos = self.currentSource:tell() or 0
-        local ended = (not self.currentSource:isPlaying()) or (pos >= dur - 0.015)
 
-        local remaining = ended and 0 or ((dur - pos) + RESUME_SYNC_OFFSET)
+        local target = self.spinupTargetPos or dur
+        local ended = (not self.currentSource:isPlaying()) or (pos >= target - 0.015)
+        local remaining = ended and 0 or ((target - pos) + RESUME_SYNC_OFFSET)
 
         if remaining <= 0 then
             self.countdownLabel = nil
             self.mode = 'normal'
-            -- seamlessly start next clip in sequence on the exact downbeat
-            self:advanceNextClip()
+            local isLoopResume = (self.spinupTargetPos == nil)
+            self.spinupTargetPos = nil
             local cb = self.onGoCallback
             self.onGoCallback = nil
             if cb then cb() end
+            if isLoopResume then
+                -- seamlessly start next clip in sequence on the exact downbeat
+                self:advanceNextClip()
+            end
         elseif remaining <= self.beatDuration then
             self.countdownLabel = '1'
         elseif remaining <= self.beatDuration * 2 then
@@ -346,7 +412,7 @@ function MusicManager:update(dt)
     end
 
     -- Normal mode: check for seamless clip end (for non-natively-looped sequences/one-shots)
-    if not self.currentSource:isLooping() then
+    if self.mode == 'normal' and not self.currentSource:isLooping() then
         local dur = self:getDuration()
         local pos = self.currentSource:tell() or 0
         if (not self.currentSource:isPlaying()) or (dur > 0 and pos >= dur - 0.012) then
