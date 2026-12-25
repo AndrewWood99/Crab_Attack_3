@@ -20,6 +20,10 @@ function Settings:getDifficulty()
     return DIFFICULTIES[self.difficultyIndex]
 end
 
+function Settings:getDifficultyConfig()
+    return DIFFICULTY_CONFIG[self:getDifficulty()]
+end
+
 function Settings:nextDifficulty()
     self.difficultyIndex = (self.difficultyIndex % #DIFFICULTIES) + 1
 end
@@ -33,7 +37,12 @@ function Settings:getSfxVolume()
 end
 
 function Settings:applyAudio()
-    if gSounds and gSounds['title_music'] then
-        gSounds['title_music']:setVolume(self:getMusicVolume())
+    if not gSounds then return end
+    local musicVol = self:getMusicVolume()
+    if gSounds['title_music'] then
+        gSounds['title_music']:setVolume(musicVol)
+    end
+    if gSounds['battle_music'] then
+        gSounds['battle_music']:setVolume(musicVol)
     end
 end

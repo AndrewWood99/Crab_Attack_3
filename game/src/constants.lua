@@ -19,8 +19,10 @@ VIRTUAL_HEIGHT = 720
 BACKGROUND_SCROLL_SPEED = 380
 
 -- player ship tuning
-PLAYER_SPEED = 360          -- virtual pixels per second
-PLAYER_EDGE_CLIP = 1 / 3    -- fraction of ship allowed to clip past screen edges
+PLAYER_SPEED = 360             -- virtual pixels per second
+PLAYER_EDGE_CLIP = 1 / 3       -- fraction of ship allowed to clip past screen edges
+PLAYER_IFRAMES = 1.2           -- invincibility seconds after non-fatal hit or shield break
+PLAYER_DEAD_DRIFT_SPEED = 115  -- downward drift speed after fatal hit
 
 -- player forgiving cockpit hitbox (in player sprite local coordinates)
 PLAYER_HITBOX_OFFSET_X = 26
@@ -28,15 +30,24 @@ PLAYER_HITBOX_OFFSET_Y = 28
 PLAYER_HITBOX_RADIUS = 19
 
 -- player auto-fire tuning
-PLAYER_FIRE_INTERVAL = 0.11 -- seconds between shots
-SHOT_SPEED = 900            -- virtual pixels per second upward
+PLAYER_FIRE_INTERVAL = 0.11    -- seconds between shots
+SHOT_SPEED = 900               -- virtual pixels per second upward
 SHOT_DAMAGE = 1
-MAX_SHOT_LEVEL = 5          -- 1..5 parallel streams
-SHOT_STREAM_SPACING = 11    -- horizontal spacing between parallel shot streams
+MAX_SHOT_LEVEL = 5             -- 1..5 parallel streams
+SHOT_STREAM_SPACING = 11       -- horizontal spacing between parallel shot streams
 
 -- pickup tuning
-PICKUP_FALL_SPEED = 110     -- virtual pixels per second downward
+PICKUP_FALL_SPEED = 110        -- virtual pixels per second downward
 PICKUP_RADIUS = 18
+
+-- death/pause slowdown & beat-synced resume tuning
+DEATH_SLOWDOWN_DURATION = 2.25  -- seconds for smeared music slowdown on death / pause
+DEATH_POST_MUSIC_DELAY = 0.5    -- pause after music stops before Game Over pops up
+DEATH_MIN_PITCH = 0.15          -- lowest pitch before stopping
+CONTINUE_SPINUP_DURATION = 2.0  -- seconds for reverse music spin-up to 100% speed
+CONTINUE_GO_IFRAMES = 1.0       -- continuing invincibility after GO! (Continue only, not Pause)
+BATTLE_BPM = 200                -- 32 primary beats per 9.60s First Crab Battle loop (0.30s/beat)
+RESUME_SYNC_OFFSET = 0.0        -- optional audio-visual sync nudge in seconds (adjustable via [ / ] in F1 debug)
 
 -- boss sizing & sway (resolution-independent ratios based on native 773x602 crab art)
 BOSS_NATIVE_WIDTH = 773
@@ -45,9 +56,9 @@ BOSS_WIDTH_RATIO = 0.58         -- boss rendered width as fraction of VIRTUAL_WI
 BOSS_SIDE_OVERHANG_RATIO = 0.12 -- side overhang as fraction of VIRTUAL_WIDTH
 BOSS_SWAY_SPEED = 115           -- virtual pixels per second
 BOSS_HIT_FLASH_DURATION = 0.06  -- Metal Slug 3 translucent orange hit-flash (seconds)
-BOSS_FIRE_RATE_SMOOTH = 1.5     -- smoothing speed for fire-rate ramp when parts disable
+BOSS_FIRE_RATE_SMOOTH = 0.5     -- gentle smoothing speed for fire-rate ramp when parts disable
 
--- base part HP (scaled by difficulty in later stages)
+-- base part HP (scaled by difficulty)
 BOSS_PART_HP = {
     left_claw = 24,
     right_claw = 24,
@@ -66,3 +77,62 @@ DIFFICULTIES = {
 }
 
 DEFAULT_DIFFICULTY_INDEX = 3 -- 'Standard'
+
+-- per-difficulty rules table (matches docs/DESIGN.md)
+DIFFICULTY_CONFIG = {
+    ['Free Play'] = {
+        extraLives = 0,
+        maxHp = 1,
+        invincible = true,
+        startsWithShield = true,
+        continueWithShield = true,
+        permanentShield = true,
+        maxShieldDropsPerStage = 0,
+        crabHpMult = 1.0,
+        crabAttackRateMult = 0.75
+    },
+    ['Easy'] = {
+        extraLives = 3,
+        maxHp = 3,
+        invincible = false,
+        startsWithShield = true,
+        continueWithShield = true,
+        permanentShield = false,
+        maxShieldDropsPerStage = 999,
+        crabHpMult = 1.0,
+        crabAttackRateMult = 0.75
+    },
+    ['Standard'] = {
+        extraLives = 2,
+        maxHp = 1,
+        invincible = false,
+        startsWithShield = true,
+        continueWithShield = true,
+        permanentShield = false,
+        maxShieldDropsPerStage = 999,
+        crabHpMult = 1.0,
+        crabAttackRateMult = 1.0
+    },
+    ['Hard'] = {
+        extraLives = 1,
+        maxHp = 1,
+        invincible = false,
+        startsWithShield = false,
+        continueWithShield = false,
+        permanentShield = false,
+        maxShieldDropsPerStage = 1,
+        crabHpMult = 1.35,
+        crabAttackRateMult = 1.3
+    },
+    ['Veteran'] = {
+        extraLives = 0,
+        maxHp = 1,
+        invincible = false,
+        startsWithShield = false,
+        continueWithShield = false,
+        permanentShield = false,
+        maxShieldDropsPerStage = 0,
+        crabHpMult = 1.35,
+        crabAttackRateMult = 1.75
+    }
+}

@@ -70,10 +70,30 @@ function love.load()
     ]])
     gFlashShader = ok and shader or nil
 
+    -- tiny player hull-damage shader: applies a gray damaged filter to the top
+    -- `damageFraction` (0, 1/3, 2/3, 1.0) of the player ship's opaque pixels
+    local okDmg, dmgShader = pcall(love.graphics.newShader, [[
+        extern number damageFraction;
+        vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen_coords) {
+            vec4 px = Texel(tex, uv) * color;
+            if (uv.y <= damageFraction) {
+                number lum = dot(px.rgb, vec3(0.299, 0.587, 0.114));
+                vec3 gray = vec3(lum * 0.52);
+                return vec4(mix(px.rgb, gray, 0.78), px.a);
+            }
+            return px;
+        }
+    ]])
+    gDamageShader = okDmg and dmgShader or nil
+
     gSounds = {
-        ['title_music'] = love.audio.newSource('music/title.mp3', 'stream')
+        ['title_music'] = love.audio.newSource('music/title.mp3', 'stream'),
+        -- 'static' decodes short battle loops into RAM so music:tell() has zero
+        -- streaming buffer lookahead and 3-2-1-GO! lands on the exact downbeat
+        ['battle_music'] = love.audio.newSource('music/battle_test.mp3', 'static')
     }
     gSounds['title_music']:setLooping(true)
+    gSounds['battle_music']:setLooping(true)
 
     -- player settings (difficulty + audio volumes)
     gSettings = Settings()
