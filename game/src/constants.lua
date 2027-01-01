@@ -8,7 +8,7 @@
 ]]
 
 -- build version shown in F1 debug overlay (bumped on every pushed update)
-BUILD_VERSION = '0.6.11'
+BUILD_VERSION = '0.7.0'
 
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960
@@ -61,6 +61,27 @@ BOSS_SIDE_OVERHANG_RATIO = 0.12 -- side overhang as fraction of VIRTUAL_WIDTH
 BOSS_SWAY_SPEED = 115           -- virtual pixels per second
 BOSS_HIT_FLASH_DURATION = 0.06  -- Metal Slug 3 translucent orange hit-flash (seconds)
 BOSS_FIRE_RATE_SMOOTH = 0.5     -- gentle smoothing speed for fire-rate ramp when parts disable
+
+-- boss attack tuning (Stage 7: Bottom Shooter, Right Claw, Left Claw)
+BOSS_BOTTOM_FIRE_INTERVAL = 1.70  -- base seconds between bottom shooter orange rhombuses (independent of disabled parts)
+BOSS_ORANGE_SHOT_SPEED = 240      -- slow, readable orange rhombus speed (virtual px/s)
+BOSS_ICE_SPIKE_SPEED = 370        -- light-blue ice spike speed (virtual px/s)
+BOSS_CLAW_BASE_COOLDOWN = 2.35    -- base cooldown between a claw's attacks (scaled by difficulty & disabled-part ramp)
+BOSS_SWIPE_BREATHER = 0.35        -- minimum gap after one claw finishes swiping before the other claw can swipe
+
+-- Right claw palm cannon geometry in native 773x602 sprite coordinates
+RIGHT_CLAW_BORE_X = 664
+RIGHT_CLAW_BORE_Y = 471
+-- Natural downward barrel angle of RightHand.png at rotation = 0 (wrist ~718,320 -> bore 664,471)
+RIGHT_CLAW_BASE_ANGLE = math.atan2(471 - 320, 664 - 718)
+BOSS_LASER_AIM_TIME = 0.95        -- tracking with thin transparent aiming line
+BOSS_LASER_ARM_TIME = 0.55        -- angle locked + arming telegraph (dodge window)
+BOSS_LASER_FIRE_TIME = 0.95       -- instant sustained solid blue beam
+BOSS_LASER_HALF_WIDTH = 11        -- forgiving collision half-width for the blue beam (visual is wider)
+
+-- Bottom shooter muzzle in native 773x602 sprite coordinates
+BOTTOM_MUZZLE_X = 380
+BOTTOM_MUZZLE_Y = 448
 
 -- base part HP (scaled by difficulty)
 BOSS_PART_HP = {

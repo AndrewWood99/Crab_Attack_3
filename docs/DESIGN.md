@@ -107,10 +107,14 @@ All music clips in `archive/Crab Attack Music/` were sliced from `Space-Battle.m
 | **8. Final Blow** | `Final Blow.mp3` (Track 8, once) | Playable Cutscene | Player keeps full control & firing, laying into the crab. Crab weapons stop firing; dialogue shouts of defeat (*"Nooo!, this can't be!!!"*). Central power source charges unstably (visually takes damage, no real HP needed). At the musical climax near the end of the track, the crab explodes → cuts to a stylized still frame from the ground looking out over the distant city (exploded crab + player ship in the sky, mom and kid watching from a hill in the foreground) → holds until track ends → fades to black. *(Credits / post-game TBD.)* |
 
 ### Attack Details (by Boss Part)
-- **Bottom Center Shooter:** Fires slow projectiles (stout orange rhombuses) straight toward the player's position at the moment of spawn. When disabled: stops shooting.
+- **General attack rules:**
+  - The crab's idle hover motion is default and is overridden per-part by active attack animations, resuming smoothly once each attack ends.
+  - **Claws never swipe at the same time** (always preserves a clear dodge lane).
+  - **Orange rhombuses and ice spikes are dodge-only** (player shots pass over them); **only missiles** (Stage 4 chase + Battles 2 & 3) are shootable.
+- **Bottom Center Shooter:** Fires slow projectiles (stout orange rhombuses) straight toward the player's position at the moment of spawn, continuously at its own independent pace regardless of other attacks or damaged parts (scaled by difficulty only). When disabled: stops shooting.
 - **Right Claw:**
-  1. *Swipe:* Claws open, arm pulls back, then swipes across most of the right side of the playable area.
-  2. *Aimed Laser (powerful attack):* Thin transparent aiming beam locks onto the player ship → claw orientation locks + brief arming animation (dodge window) → instant sustained solid blue laser along the locked line.
+  1. *Swipe:* Claws open/extend, arm pulls back, then swipes across most of the right side of the playable area.
+  2. *Aimed Laser (powerful attack):* The right claw itself rotates to aim; a thin transparent aiming beam emanates from the gaping hole in the palm along the claw's vector → claw angle locks + brief arming telegraph (dodge window) → instant sustained solid blue beam anchored to the claw's palm as the crab continues swaying.
   - *When disabled (Stages 3 & 5):* Loses laser; can still swipe (without claw extension).
 - **Left Claw:**
   1. *Ice Swipe:* Arm pulls back as icy crystal spikes jut out, then swipes across most of the left side of the playable area, flinging ice spikes off.

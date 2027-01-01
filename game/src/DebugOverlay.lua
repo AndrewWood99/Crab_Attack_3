@@ -81,9 +81,13 @@ function DebugOverlay:render(playState)
     playState.player:renderDebug(playState.playerTouchingBoss)
 
     local disabled, total = playState.boss:getDisabledCount()
-    local boxH = 265 + (#self.tappedCues > 0 and (18 + #self.tappedCues * 20) or 0)
+    local atk = playState.boss.attacks
+    local rState = atk and atk.right.state or 'none'
+    local lState = atk and atk.left.state or 'none'
+    local projCount = atk and #atk.projectiles or 0
+    local boxH = 290 + (#self.tappedCues > 0 and (18 + #self.tappedCues * 20) or 0)
     love.graphics.setColor(0, 0, 0, 0.74)
-    love.graphics.rectangle('fill', 12, 12, 480, boxH, 8, 8)
+    love.graphics.rectangle('fill', 12, 12, 500, boxH, 8, 8)
     love.graphics.setFont(gFonts['body'])
     love.graphics.setColor(0.35, 1, 0.5, 1)
 
@@ -99,6 +103,7 @@ function DebugOverlay:render(playState)
             'Battle: %d (1/2/3)  |  Parts: %d/%d (tot %d)\n' ..
             'HP: %d/%d  |  Lives: %d  |  Shield: %s (B)\n' ..
             'Shot Lvl: %d/%d  |  Rate: %.2fx  |  Queued: %s\n' ..
+            'Attacks: R=%s  L=%s  Proj=%d\n' ..
             'Keys: H=hit  T=dialogue  C=tap cue  [/]=sync (%+.2f)\n' ..
             'Phase: %s%s',
             BUILD_VERSION,
@@ -116,6 +121,7 @@ function DebugOverlay:render(playState)
             playState:getTargetShotLevel(),
             playState.boss.fireRateMultiplier,
             gMusic:hasQueuedTransition() and 'YES' or 'no',
+            rState, lState, projCount,
             RESUME_SYNC_OFFSET,
             playState.phase,
             cueLines
