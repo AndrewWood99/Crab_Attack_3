@@ -610,7 +610,8 @@ function PlayState:render()
     end
     love.graphics.setColor(1, 1, 1, 1)
 
-    self.player:render()
+    local forceShipVisible = self.paused or (self.phase == 'resuming_pause')
+    self.player:render(forceShipVisible)
     self.dialogue:render()
 
     -- Beat-synced countdown (3, 2, 1) or GO! banner
