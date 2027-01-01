@@ -16,19 +16,19 @@
 MusicManager = Class{}
 
 local TRACK_DEFS = {
-    title          = { file = 'music/title.mp3',          mode = 'stream' },
-    approaching    = { file = 'music/approaching.mp3',    mode = 'stream' },
-    battle1_pt1    = { file = 'music/battle1_pt1.mp3',    mode = 'static' },
-    battle1_pt2    = { file = 'music/battle1_pt2.mp3',    mode = 'static' },
-    missile_swarm  = { file = 'music/missile_swarm.mp3',  mode = 'stream' },
-    battle2_pt0    = { file = 'music/battle2_pt0.mp3',    mode = 'static' },
-    battle2_pt2    = { file = 'music/battle2_pt2.mp3',    mode = 'static' },
-    battle2_pt3    = { file = 'music/battle2_pt3.mp3',    mode = 'static' },
-    battle2_pt4    = { file = 'music/battle2_pt4.mp3',    mode = 'static' },
-    recovery_chase = { file = 'music/recovery_chase.mp3', mode = 'stream' },
-    battle3_pt1    = { file = 'music/battle3_pt1.mp3',    mode = 'static' },
-    battle3_pt2    = { file = 'music/battle3_pt2.mp3',    mode = 'static' },
-    final_blow     = { file = 'music/final_blow.mp3',     mode = 'stream' }
+    title          = { file = 'music/title.mp3',          mode = 'stream', downbeatBeat = 1 },
+    approaching    = { file = 'music/approaching.mp3',    mode = 'stream', downbeatBeat = 1 },
+    battle1_pt1    = { file = 'music/battle1_pt1.mp3',    mode = 'static', downbeatBeat = 2 },
+    battle1_pt2    = { file = 'music/battle1_pt2.mp3',    mode = 'static', downbeatBeat = 2 },
+    missile_swarm  = { file = 'music/missile_swarm.mp3',  mode = 'stream', downbeatBeat = 1 },
+    battle2_pt0    = { file = 'music/battle2_pt0.mp3',    mode = 'static', downbeatBeat = 1 },
+    battle2_pt2    = { file = 'music/battle2_pt2.mp3',    mode = 'static', downbeatBeat = 1 },
+    battle2_pt3    = { file = 'music/battle2_pt3.mp3',    mode = 'static', downbeatBeat = 1 },
+    battle2_pt4    = { file = 'music/battle2_pt4.mp3',    mode = 'static', downbeatBeat = 1 },
+    recovery_chase = { file = 'music/recovery_chase.mp3', mode = 'stream', downbeatBeat = 1 },
+    battle3_pt1    = { file = 'music/battle3_pt1.mp3',    mode = 'static', downbeatBeat = 1 },
+    battle3_pt2    = { file = 'music/battle3_pt2.mp3',    mode = 'static', downbeatBeat = 1 },
+    final_blow     = { file = 'music/final_blow.mp3',     mode = 'stream', downbeatBeat = 1 }
 }
 
 function MusicManager:init()
@@ -197,8 +197,27 @@ function MusicManager:startSlowdown(duration, onComplete)
     self.onSlowdownDone = onComplete
 end
 
+function MusicManager:getNextClipKey()
+    if not self.sequence or #self.sequence == 0 then
+        return self.currentKey
+    end
+    if self.seqIndex < #self.sequence then
+        return self.sequence[self.seqIndex + 1]
+    elseif self.loopSequence then
+        return self.sequence[1]
+    end
+    return self.currentKey
+end
+
+function MusicManager:getDownbeatOffset(key)
+    local def = key and TRACK_DEFS[key]
+    local beat = (def and def.downbeatBeat) or 1
+    return (beat - 1) * self.beatDuration
+end
+
 -- Spins up from the tail of the current looping clip so 100% speed hits just before
--- 3 beats remain ('3' -> '2' -> '1'), and fires onGo right on the next clip's downbeat!
+-- 3 beats remain before the next clip's musical downbeat ('3' -> '2' -> '1'),
+-- and fires onGo right on that downbeat (e.g., Beat 2 cymbal crash for Battle 1).
 -- If called immediately while still slowing down, resumes smoothly from currentPitch.
 function MusicManager:startTailSpinup(duration, onGo)
     if not self.currentKey or not self.currentSource then
@@ -215,6 +234,8 @@ function MusicManager:startTailSpinup(duration, onGo)
     self.spinupStartPitch = fromPitch
     self.spinupDuration = (duration or CONTINUE_SPINUP_DURATION) * pitchSpan
     self.spinupTargetPos = nil
+    self.spinupNextDownbeatOffset = self:getDownbeatOffset(self:getNextClipKey())
+    self.spinupAdvancedToNext = false
     self.countdownLabel = nil
     self.onGoCallback = onGo
 
@@ -223,7 +244,9 @@ function MusicManager:startTailSpinup(duration, onGo)
     local beatDur = self.beatDuration
     -- exact audio advance during linear ramp from fromPitch -> 1.0
     local spinupAudioAdvance = self.spinupDuration * ((fromPitch + 1.0) / 2)
-    local startPos = (dur - 3.5 * beatDur - spinupAudioAdvance) % dur
+    -- total distance to next downbeat = (dur - startPos) + downbeatOffset
+    local totalLeadIn = 3.5 * beatDur + spinupAudioAdvance
+    local startPos = (dur + self.spinupNextDownbeatOffset - totalLeadIn) % dur
 
     src:setLooping(false)
     src:stop()
@@ -394,30 +417,50 @@ function MusicManager:update(dt)
         local dur = self:getDuration()
         local pos = self.currentSource:tell() or 0
         local isLoopResume = (self.spinupTargetPos == nil)
-        local target = self.spinupTargetPos or dur
 
-        local done
+        local remaining
+        local done = false
+
         if isLoopResume then
-            -- wait until the tail clip actually finishes playing its last sample,
-            -- matching Stage 5's exact downbeat timing
-            done = (not self.currentSource:isPlaying())
+            local downbeatOff = self.spinupNextDownbeatOffset or 0
+            if not self.spinupAdvancedToNext then
+                if not self.currentSource:isPlaying() then
+                    -- tail clip finished; start next clip immediately on Beat 1
+                    self.spinupAdvancedToNext = true
+                    self:advanceNextClip()
+                    if downbeatOff <= 0.005 then
+                        done = true
+                        remaining = 0
+                    else
+                        local nextPos = self.currentSource and (self.currentSource:tell() or 0) or 0
+                        remaining = math.max(0.001, (downbeatOff - nextPos) + RESUME_SYNC_OFFSET)
+                    end
+                else
+                    remaining = math.max(0.001, (dur - pos) + downbeatOff + RESUME_SYNC_OFFSET)
+                end
+            else
+                -- already playing Beat 1 pickup of the next clip; wait for Beat 2 cymbal crash!
+                remaining = (downbeatOff - pos) + RESUME_SYNC_OFFSET
+                if remaining <= 0 or not self.currentSource:isPlaying() then
+                    done = true
+                    remaining = 0
+                end
+            end
         else
+            local target = self.spinupTargetPos
             done = (not self.currentSource:isPlaying()) or (pos >= target - 0.005)
+            remaining = done and 0 or math.max(0.001, (target - pos) + RESUME_SYNC_OFFSET)
         end
-
-        local remaining = done and 0 or math.max(0.001, (target - pos) + RESUME_SYNC_OFFSET)
 
         if done or (not isLoopResume and remaining <= 0) then
             self.countdownLabel = nil
             self.mode = 'normal'
             self.spinupTargetPos = nil
+            self.spinupNextDownbeatOffset = 0
+            self.spinupAdvancedToNext = false
             local cb = self.onGoCallback
             self.onGoCallback = nil
             if cb then cb() end
-            if isLoopResume then
-                -- seamlessly start next clip in sequence on the exact downbeat
-                self:advanceNextClip()
-            end
         elseif remaining <= self.beatDuration then
             self.countdownLabel = '1'
         elseif remaining <= self.beatDuration * 2 then

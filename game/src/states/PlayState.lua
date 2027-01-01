@@ -594,13 +594,14 @@ function PlayState:render()
 
         love.graphics.print(
             string.format(
-                'DEBUG [F1]  |  FPS: %d  |  %s\n' ..
+                'DEBUG [F1]  |  v%s  |  FPS: %d  |  %s\n' ..
                 'Track: %s (%.2fs / Beat %d)\n' ..
                 'Battle: %d (1/2/3)  |  Parts: %d/%d (tot %d)\n' ..
                 'HP: %d/%d  |  Lives: %d  |  Shield: %s (B)\n' ..
                 'Shot Lvl: %d/%d  |  Rate: %.2fx  |  Queued: %s\n' ..
                 'Keys: H=hit  T=dialogue  C=tap cue  [/]=sync (%+.2f)\n' ..
                 'Phase: %s%s',
+                BUILD_VERSION,
                 love.timer.getFPS(),
                 self.difficulty,
                 gMusic:getCurrentTrack(),

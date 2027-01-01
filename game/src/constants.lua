@@ -7,6 +7,9 @@
     relative to VIRTUAL_WIDTH / VIRTUAL_HEIGHT so framing can be tuned freely.
 ]]
 
+-- build version shown in F1 debug overlay (bumped on every pushed update)
+BUILD_VERSION = '0.6.4'
+
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960
 WINDOW_HEIGHT = 720
