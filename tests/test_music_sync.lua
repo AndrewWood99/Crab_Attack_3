@@ -339,4 +339,80 @@ do
         centerX, boss.x))
 end
 
+-- Test 8: Pausing & resuming during Final Blow (non-looping playable stage) resumes music
+-- at the paused timestamp with 3-2-1-GO! and does NOT jump to the end / kick to main menu
+do
+    activeMocks = {}
+    local mm = MusicManager()
+    local finishedToMenu = false
+    mm:playOnce('final_blow', function() finishedToMenu = true end)
+    assertEq(mm:isLoopingTrack(), false, 'final_blow is non-looping')
+
+    -- Play 4.5s into final_blow, then pause
+    for _ = 1, 270 do step(mm, DT) end
+    local pausedAt = mm:getTime()
+    assertNear(pausedAt, 4.50, 0.05, 'played to ~4.5s in final_blow')
+
+    mm:startSlowdown(0.1)
+    for _ = 1, 20 do step(mm, DT) end
+    assertEq(finishedToMenu, false, 'pausing final_blow must not trigger finish')
+
+    local resumed, resumedAt = false, nil
+    local seen = {}
+    mm:startCutsceneResume(pausedAt, CONTINUE_SPINUP_DURATION, function()
+        resumed = true
+        resumedAt = mm:getTime()
+    end, true)
+
+    for _ = 1, 300 do
+        step(mm, DT)
+        local lbl = mm:getCountdownLabel()
+        if lbl and seen[#seen] ~= lbl then table.insert(seen, lbl) end
+        if resumed then break end
+    end
+
+    assertEq(resumed, true, 'final_blow resumed on GO!')
+    assertEq(finishedToMenu, false, 'resuming final_blow must NOT boot to main menu!')
+    assertEq(mm.currentSource:isPlaying(), true, 'final_blow audio is actively playing after resume')
+    assertEq(table.concat(seen, '-'), '3-2-1', 'final_blow shows 3-2-1 countdown')
+    assertNear(resumedAt, pausedAt, 0.05, 'final_blow resumes right at pausedAt')
+    print(string.format('PASS 8: Final Blow pause @ %.2fs -> 3-2-1 -> GO! @ %.2fs (no early menu boot!)',
+        pausedAt, resumedAt))
+end
+
+-- Test 9: Pausing & resuming during a pure cutscene (e.g. battle2_pt0) has NO 3-2-1-GO!
+-- and resumes right at the exact paused moment in the music
+do
+    activeMocks = {}
+    local mm = MusicManager()
+    mm:playOnce('battle2_pt0', function() end)
+
+    -- Play 4.2s into battle2_pt0, then pause
+    for _ = 1, 252 do step(mm, DT) end
+    local pausedAt = mm:getTime()
+
+    mm:startSlowdown(0.1)
+    for _ = 1, 20 do step(mm, DT) end
+
+    local resumed, resumedAt = false, nil
+    local sawAnyCountdown = false
+    mm:startCutsceneResume(pausedAt, CONTINUE_SPINUP_DURATION, function()
+        resumed = true
+        resumedAt = mm:getTime()
+    end, false)
+
+    for _ = 1, 300 do
+        step(mm, DT)
+        if mm:getCountdownLabel() ~= nil then sawAnyCountdown = true end
+        if resumed then break end
+    end
+
+    assertEq(resumed, true, 'cutscene resumed')
+    assertEq(sawAnyCountdown, false, 'cutscene resume must NOT show 3-2-1 countdown')
+    assertEq(mm.mode, 'normal', 'MusicManager returned directly to normal mode')
+    assertNear(resumedAt, pausedAt, 0.05, 'cutscene resumed right at exact paused moment')
+    print(string.format('PASS 9: Cutscene pause @ %.2fs -> smooth spinup (no 3-2-1) -> resumed @ %.2fs',
+        pausedAt, resumedAt))
+end
+
 print('ALL MUSIC SYNC REGRESSION TESTS PASSED!')

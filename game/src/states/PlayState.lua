@@ -215,17 +215,26 @@ function PlayState:beginPauseResume()
         gLogger:log('PAUSE', 'beginPauseResume -> ' .. tostring(resumePhase))
     end
     if resumePhase == 'cutscene' then
+        -- Pure cutscenes: smoothly spin up right into the exact paused moment with NO 3-2-1-GO!
         gMusic:startCutsceneResume(self.pausedTrackPos or 0, CONTINUE_SPINUP_DURATION, function()
-            self.goBannerTimer = self.beatDuration
             self.phase = 'cutscene'
-            if gLogger then gLogger:log('PAUSE', 'resumed cutscene on GO!') end
-        end)
-    else
+            if gLogger then gLogger:log('PAUSE', 'resumed cutscene at exact paused moment') end
+        end, false)
+    elseif gMusic:isLoopingTrack() then
+        -- Looping battle tracks: tail spin-up -> 3-2-1-GO! on Beat 2 downbeat
         gMusic:startTailSpinup(CONTINUE_SPINUP_DURATION, function()
             self.goBannerTimer = self.beatDuration
             self.phase = 'playing'
             if gLogger then gLogger:log('PAUSE', 'resumed playing on GO!') end
         end)
+    else
+        -- Playable non-looping stages (e.g. Final Blow, Missile Swarm):
+        -- resume at exact paused position with 3-2-1-GO! (never jump to the end of the track)
+        gMusic:startCutsceneResume(self.pausedTrackPos or 0, CONTINUE_SPINUP_DURATION, function()
+            self.goBannerTimer = self.beatDuration
+            self.phase = 'playing'
+            if gLogger then gLogger:log('PAUSE', 'resumed non-looping playable stage on GO!') end
+        end, true)
     end
 end
 
@@ -241,11 +250,17 @@ function PlayState:beginContinue()
         self.activePickup:startFadeOut()
     end
 
-    gMusic:startTailSpinup(CONTINUE_SPINUP_DURATION, function()
+    local onGo = function()
         self.goBannerTimer = self.beatDuration
         self.player.invulnTimer = CONTINUE_GO_IFRAMES
         self.phase = 'playing'
-    end)
+    end
+
+    if gMusic:isLoopingTrack() then
+        gMusic:startTailSpinup(CONTINUE_SPINUP_DURATION, onGo)
+    else
+        gMusic:startCutsceneResume(gMusic:getTime(), CONTINUE_SPINUP_DURATION, onGo, true)
+    end
 end
 
 -- Exact Firepower upgrade target level from docs/DESIGN.md:

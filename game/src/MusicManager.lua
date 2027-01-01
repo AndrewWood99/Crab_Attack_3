@@ -256,6 +256,7 @@ function MusicManager:startTailSpinup(duration, onGo)
     self.spinupTimer = 0
     self.spinupStartPitch = fromPitch
     self.spinupDuration = (duration or CONTINUE_SPINUP_DURATION) * pitchSpan
+    self.spinupShowCountdown = true
     self.spinupTargetPos = nil
     self.spinupNextDownbeatOffset = self:getDownbeatOffset(self:getNextClipKey())
     self.spinupAdvancedToNext = false
@@ -281,10 +282,13 @@ function MusicManager:startTailSpinup(duration, onGo)
     self.lastPos = startPos
 end
 
--- Resumes a paused non-looping cutscene from `savedPos` with reverse spin-up + 3-2-1-GO!
-function MusicManager:startCutsceneResume(savedPos, duration, onGo)
+-- Resumes a paused non-looping track right at `savedPos`.
+-- showCountdown = false (pure cutscenes): smooth spin-up straight into savedPos, NO 3-2-1-GO!.
+-- showCountdown = true  (playable one-shots like Final Blow / Missile Swarm): spin-up + 3-2-1-GO!
+-- landing on savedPos without ever jumping to the end of the track.
+function MusicManager:startCutsceneResume(savedPos, duration, onResume, showCountdown)
     if not self.currentKey or not self.currentSource then
-        if onGo then onGo() end
+        if onResume then onResume() end
         return
     end
 
@@ -292,20 +296,34 @@ function MusicManager:startCutsceneResume(savedPos, duration, onGo)
         and self.currentPitch or DEATH_MIN_PITCH
     local pitchSpan = math.max(0.15, (1.0 - fromPitch) / (1.0 - DEATH_MIN_PITCH))
 
+    local dur = self:getDuration()
+    local targetPos = math.max(0, math.min(savedPos or 0, math.max(0, dur - 0.15)))
+
     self.mode = 'spinup'
     self.spinupTimer = 0
     self.spinupStartPitch = fromPitch
     self.spinupDuration = (duration or CONTINUE_SPINUP_DURATION) * pitchSpan
-    self.spinupTargetPos = math.max(0, savedPos or 0)
+    self.spinupShowCountdown = (showCountdown == true)
+    self.spinupTargetPos = targetPos
     self.countdownLabel = nil
-    self.onGoCallback = onGo
+    self.onGoCallback = onResume
 
     local src = self.currentSource
     local beatDur = self.beatDuration
-    local spinupAudioAdvance = self.spinupDuration * ((fromPitch + 1.0) / 2)
-    local startPos = math.max(0, self.spinupTargetPos - 3.0 * beatDur - spinupAudioAdvance)
-    if self.spinupTargetPos < startPos + spinupAudioAdvance + 3.0 * beatDur then
-        self.spinupTargetPos = startPos + spinupAudioAdvance + 3.0 * beatDur
+    local avgPitch = (fromPitch + 1.0) / 2
+    local spinupAudioAdvance = self.spinupDuration * avgPitch
+    local countdownAudio = self.spinupShowCountdown and (3.0 * beatDur) or 0
+
+    local startPos = targetPos - countdownAudio - spinupAudioAdvance
+    if startPos < 0 then
+        startPos = 0
+        if not self.spinupShowCountdown then
+            -- Pure cutscene paused very early: shorten spinup so 100% speed hits right at targetPos
+            self.spinupDuration = math.max(0.05, targetPos / avgPitch)
+        else
+            -- Playable one-shot paused very early: run spinup + 3-2-1 from 0 without overshooting end
+            self.spinupTargetPos = math.min(math.max(0, dur - 0.15), spinupAudioAdvance + countdownAudio)
+        end
     end
 
     src:setLooping(false)
@@ -316,6 +334,10 @@ function MusicManager:startCutsceneResume(savedPos, duration, onGo)
     src:play()
     src:seek(startPos)
     self.lastPos = startPos
+end
+
+function MusicManager:isLoopingTrack()
+    return self.loopSequence == true
 end
 
 function MusicManager:getCurrentTrack()
@@ -427,8 +449,19 @@ function MusicManager:update(dt)
             self.currentPitch = 1.0
             self.currentSource:setPitch(1.0)
             self.currentSource:setVolume(self.volume)
-            self.mode = 'countdown'
-            self.countdownLabel = nil
+            if self.spinupShowCountdown == false then
+                -- Pure cutscene resume: no 3-2-1-GO!, resume immediately at exact paused moment
+                self.mode = 'normal'
+                self.countdownLabel = nil
+                self.spinupTargetPos = nil
+                self.spinupShowCountdown = true
+                local cb = self.onGoCallback
+                self.onGoCallback = nil
+                if cb then cb() end
+            else
+                self.mode = 'countdown'
+                self.countdownLabel = nil
+            end
         end
         return
     end
