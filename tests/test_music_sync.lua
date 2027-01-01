@@ -1,14 +1,21 @@
 --[[
-    Crab Attack 3 — Automated Regression Tests for MusicManager
+    Crab Attack 3 — Automated Regression Tests for MusicManager & Boss Timing
 
     Verifies:
-      1. Slowdown finishes into 'stopped' (never auto-restarts or fires queued transitions)
-      2. Battle 1 tail spin-up steps 3 -> 2 -> 1 and fires GO! on Beat 2 (0.30s) of next clip
-      3. Immediate unpause mid-slowdown still lands GO! on Beat 2 (0.30s) of next clip
-      4. Beat-1 downbeat tracks (e.g. Battle 2) fire GO! at 0.00s of the next clip
-      5. Hidden queued transitions fire on clip end and never while stopped/dead
+      1.  Slowdown holds 'stopped' & never fires queued transitions while stopped/dead
+      2.  Battle 1 tail spin-up steps 3 -> 2 -> 1 and fires GO! on Beat 2 (0.30s)
+      3.  Immediate unpause mid-slowdown still lands GO! on Beat 2 (0.30s)
+      4.  Battle 2 & Battle 3 tail spin-ups land GO! on Beat 2 (0.30s)
+      5.  Pause with queued Battle 2 pt4 transition still fires GO! cleanly (no freeze)
+      6.  Battle 1, Battle 2 (after pt0), and Battle 3 start gameplay on Beat 2 (not Beat 1)
+      7.  Boss stays centered with zero sway on Beat 1, then sways immediately on Beat 2
+      8.  Final Blow pause/resume returns to paused timestamp w/ 3-2-1-GO! (no early menu boot)
+      9.  Pure cutscene pause/resume skips 3-2-1-GO! & resumes at exact paused moment
+      10. Slowdown near a 9.6s clip boundary rolls seamlessly into next clip (no cutout)
+      11. Pause w/ queued playAlternating transition fires GO! + onDownbeat once on Beat 2
+      12. Death + Continue in non-looping playable stage (Missile Swarm) resumes at deathTrackPos
 
-    Run from repo root:  lua tests/test_music_sync.lua
+    Run from repo root:  lua5.1 tests/test_music_sync.lua
 ]]
 
 package.path = './game/?.lua;./game/lib/?.lua;' .. package.path
@@ -359,7 +366,7 @@ do
 
     local resumed, resumedAt = false, nil
     local seen = {}
-    mm:startCutsceneResume(pausedAt, CONTINUE_SPINUP_DURATION, function()
+    mm:startPositionResume(pausedAt, CONTINUE_SPINUP_DURATION, function()
         resumed = true
         resumedAt = mm:getTime()
     end, true)
@@ -396,7 +403,7 @@ do
 
     local resumed, resumedAt = false, nil
     local sawAnyCountdown = false
-    mm:startCutsceneResume(pausedAt, CONTINUE_SPINUP_DURATION, function()
+    mm:startPositionResume(pausedAt, CONTINUE_SPINUP_DURATION, function()
         resumed = true
         resumedAt = mm:getTime()
     end, false)
@@ -455,4 +462,74 @@ do
     print('PASS 10: Slowdown at 9.50s rolled seamlessly across clip boundary without cutting out')
 end
 
-print('ALL MUSIC SYNC REGRESSION TESTS PASSED!')
+-- Test 11: Pausing while a queued transition calls playAlternating(tracks, onDownbeat)
+-- fires GO! and onDownbeat ONCE on Beat 2 (no clobbered countdown, no double-fire)
+do
+    activeMocks = {}
+    local mm = MusicManager()
+    mm:playAlternating({ 'battle2_pt2', 'battle2_pt3' })
+    local downbeatCount, goCount = 0, 0
+    local goPos = nil
+
+    mm:queueTransition(function()
+        mm:playAlternating({ 'battle3_pt1', 'battle3_pt2' }, function()
+            downbeatCount = downbeatCount + 1
+        end)
+    end)
+
+    mm:startSlowdown(0.1)
+    for _ = 1, 20 do step(mm, DT) end
+
+    mm:startTailSpinup(CONTINUE_SPINUP_DURATION, function()
+        goCount = goCount + 1
+        goPos = mm:getTime()
+    end)
+
+    for _ = 1, 300 do
+        step(mm, DT)
+        if goCount > 0 then break end
+    end
+    -- run 30 extra frames to ensure onDownbeat never double-fires afterward
+    for _ = 1, 30 do step(mm, DT) end
+
+    assertEq(goCount, 1, 'GO! fired exactly once')
+    assertEq(downbeatCount, 1, 'deferred onDownbeat fired exactly once')
+    assertEq(mm:getCurrentTrack(), 'battle3_pt1', 'transitioned cleanly to battle3_pt1')
+    assertNear(goPos, 0.30, 0.025, 'GO! + onDownbeat landed together on Beat 2 (0.30s)')
+    print(string.format('PASS 11: Queued playAlternating during pause resume -> GO! + onDownbeat once @ %.3fs', goPos))
+end
+
+-- Test 12: Death + Continue during non-looping playable stage (e.g. Missile Swarm)
+-- resumes right at the saved deathTrackPos (not 0.00s after slowdown stop!) with 3-2-1-GO!
+do
+    activeMocks = {}
+    local mm = MusicManager()
+    mm:playOnce('missile_swarm', function() end)
+
+    for _ = 1, 330 do step(mm, DT) end -- 5.50s in
+    local deathTrackPos = mm:getTime()
+    assertNear(deathTrackPos, 5.50, 0.05, 'died at ~5.50s of missile_swarm')
+
+    mm:startSlowdown(0.2)
+    for _ = 1, 30 do step(mm, DT) end
+    assertEq(mm.mode, 'stopped', 'stopped after death slowdown')
+    assertEq(mm:getTime(), 0, 'source tell() resets to 0 when stopped (why deathTrackPos matters)')
+
+    local continued, continuedAt = false, nil
+    mm:startPositionResume(deathTrackPos, CONTINUE_SPINUP_DURATION, function()
+        continued = true
+        continuedAt = mm:getTime()
+    end, true)
+
+    for _ = 1, 300 do
+        step(mm, DT)
+        if continued then break end
+    end
+
+    assertEq(continued, true, 'missile_swarm continued on GO!')
+    assertNear(continuedAt, deathTrackPos, 0.05, 'resumed at exact deathTrackPos, not 0:00')
+    print(string.format('PASS 12: Non-looping death @ %.2fs -> Continue GO! @ %.2fs (no reset to 0:00)',
+        deathTrackPos, continuedAt))
+end
+
+print('ALL 12 MUSIC SYNC REGRESSION TESTS PASSED!')

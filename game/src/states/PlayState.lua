@@ -3,12 +3,26 @@
 
     -- PlayState Class --
 
-    Stage 6: powered by MusicManager (all 8 stages, alternating loops, hidden
-    end-of-track transitions, Pause/Death slowdown & loop-synced 3-2-1-GO!),
-    Timeline (music-locked cutscene cues), DialogueBox, and F1 Cue-Tapper.
+    Drives active gameplay across all playable & cutscene stages:
+      - Music-driven stage progression via MusicManager, Timeline, and DialogueBox
+      - Player movement, auto-fire, pickups, damage, death drift, Continue & Pause
+      - Boss multi-part combat and hidden end-of-track transitions
+
+    Phase State Machine (self.phase):
+      'battle_intro_beat' -> Beat 1 pickup before battle starts (boss centered, NO sway/move/fire)
+      'cutscene'          -> Non-playable story beat (boss centered, Timeline + Dialogue active)
+      'playing'           -> Active battle (player move/fire, boss sway & attacks, pickups)
+      'dying'             -> Ship drifts off-screen, music slows down; world stays alive (no new attacks)
+      'game_over'         -> Gray overlay + Continue/Retry/Menu; world stays alive (no new attacks)
+      'continuing'        -> Ship rises in blinking, music spins up -> GO! on Beat 2
+      'resuming_pause'    -> World frozen while music spins up -> resumes on GO! (or directly for cutscenes)
 ]]
 
 PlayState = Class{__includes = BaseState}
+
+-- =========================================================================
+-- Lifecycle & Menus
+-- =========================================================================
 
 function PlayState:enter(params)
     self.background = (params and params.background) or Background()
@@ -18,36 +32,34 @@ function PlayState:enter(params)
     self.player = Player(self.diffConfig)
     self.boss = Boss(self.diffConfig)
     self.dialogue = DialogueBox()
+    self.debug = DebugOverlay()
     self.timeline = nil
 
     self.extraLives = self.diffConfig.extraLives
-    -- 'playing', 'cutscene', 'dying', 'game_over', 'continuing', 'resuming_pause'
-    self.phase = 'playing'
+    self.phase = 'battle_intro_beat'
 
     self.shots = {}
     self.fireTimer = 0
     self.sparks = {}
 
-    -- pickup & progression tracking
+    -- progression & pickup tracking
     self.totalPartsDisabled = 0
     self.battle3PartsDestroyed = 0
     self.shieldDropsThisStage = 0
     self.activePickup = nil
 
-    -- Battle 2 sub-phase flags (3/5 -> pt4, 4/5 -> 1 final loop of pt4)
+    -- Battle 2 (Game Stage 5) music escalation flags
     self.battle2Pt4Armed = false
     self.battle2FinalLoopArmed = false
 
-    -- death & resume timers
+    -- death, pause & continue timers/positions
     self.deathTimer = 0
-    self.resumeTimer = 0
-    self.beatDuration = 60 / BATTLE_BPM
+    self.deathTrackPos = 0
+    self.continueRiseTimer = 0
     self.goBannerTimer = 0
-
-    -- F1 debug + choreography cue-tapper
-    self.debugMode = false
+    self.pausedTrackPos = 0
+    self.prePausePhase = 'playing'
     self.playerTouchingBoss = false
-    self.tappedCues = {}
 
     self.paused = false
     self.inVolumeMenu = false
@@ -117,7 +129,7 @@ function PlayState:rebuildGameOverMenu()
         {
             label = 'Retry',
             onSelect = function()
-                -- fresh run from start of game (Stage 2 once cutscenes arrive in Stage 10)
+                -- fresh run from start of game (Game Stage 2 once cutscenes arrive)
                 gStateMachine:change('play', { background = self.background })
             end
         },
@@ -136,6 +148,10 @@ function PlayState:rebuildGameOverMenu()
     })
 end
 
+-- =========================================================================
+-- Stage Flow & Music-Synced Transitions
+-- =========================================================================
+
 -- Single source of truth for starting any battle on its exact musical downbeat:
 -- keeps boss centered & holds ALL gameplay mechanics until MusicManager fires onDownbeat (Beat 2).
 function PlayState:beginBattleOnDownbeat(tracks)
@@ -144,7 +160,10 @@ function PlayState:beginBattleOnDownbeat(tracks)
         if self.phase == 'battle_intro_beat' then
             self.phase = 'playing'
             if gLogger then
-                gLogger:log('STAGE', string.format('battle gameplay started on downbeat (%s @ %.3fs)', tracks[1], gMusic:getTime()))
+                gLogger:log('STAGE', string.format(
+                    'battle gameplay started on downbeat (%s @ %.3fs)',
+                    tracks[1], gMusic:getTime()
+                ))
             end
         end
     end)
@@ -164,10 +183,10 @@ function PlayState:startBattleStage(battleNum)
     end
 
     if battleNum == 1 then
-        -- Stage 3: First Crab Battle (pt1 <-> pt2 alternating loop; gameplay starts on Beat 2)
+        -- Game Stage 3: First Crab Battle (pt1 <-> pt2; gameplay starts on Beat 2)
         self:beginBattleOnDownbeat({ 'battle1_pt1', 'battle1_pt2' })
     elseif battleNum == 2 then
-        -- Stage 5: Second Crab Battle (pt0 brief cutscene -> pt2 <-> pt3 on Beat 2 -> pt4)
+        -- Game Stage 5: Second Crab Battle (pt0 brief cutscene -> pt2 <-> pt3 on Beat 2 -> pt4)
         self.phase = 'cutscene'
         self.timeline = Timeline({
             { beat = 2,  speaker = 'Crab',   text = 'Still flying? Let\'s see how you handle my full arsenal!', duration = 3.6 },
@@ -179,20 +198,71 @@ function PlayState:startBattleStage(battleNum)
             self:beginBattleOnDownbeat({ 'battle2_pt2', 'battle2_pt3' })
         end)
     elseif battleNum == 3 then
-        -- Stage 7: Third Crab Battle (pt1 <-> pt2 alternating loop; gameplay starts on Beat 2)
+        -- Game Stage 7: Third Crab Battle (pt1 <-> pt2; gameplay starts on Beat 2)
         self:beginBattleOnDownbeat({ 'battle3_pt1', 'battle3_pt2' })
     end
 end
 
+function PlayState:armBattle2FinalLoop()
+    self.battle2FinalLoopArmed = true
+    gMusic:queueFinalLoop(
+        function()
+            self.dialogue:show('Crab', 'That\'s it! I\'m putting an end to this!!!', 5.0)
+        end,
+        function()
+            -- Game Stage 6 (Recovery & Chase cutscene) plugs in here in Dev Stage 10
+            self:startBattleStage(3)
+        end
+    )
+end
+
+function PlayState:onHiddenStageThreshold()
+    if gMusic:hasQueuedTransition() then return end
+
+    if self.boss.battleStage == 1 then
+        -- Wait invisibly until current pt1/pt2 finishes, then complete final part & move to Battle 2
+        gMusic:queueTransition(function()
+            local finalPart = self.boss:finishPendingFinalPart()
+            if finalPart then
+                self:onPartDisabled(finalPart)
+            end
+            self:startBattleStage(2)
+        end)
+    elseif self.boss.battleStage == 3 then
+        -- Wait invisibly until current pt1/pt2 finishes, then break final part & play Final Blow
+        gMusic:queueTransition(function()
+            local finalPart = self.boss:finishPendingFinalPart()
+            if finalPart then
+                self:onPartDisabled(finalPart)
+            end
+            self.dialogue:show('Crab', 'Nooo! This can\'t be!!!', 4.5)
+            gMusic:playOnce('final_blow', function()
+                gStateMachine:change('title', { background = self.background })
+            end)
+        end)
+    end
+end
+
+-- =========================================================================
+-- Pause, Death & Continue Flow
+-- =========================================================================
+
+function PlayState:canPauseNow()
+    return self.phase == 'playing'
+        or self.phase == 'cutscene'
+        or self.phase == 'resuming_pause'
+        or self.phase == 'battle_intro_beat'
+end
+
 function PlayState:beginPause()
-    -- remember whether we paused from gameplay or a cutscene (keep previous phase if re-pausing mid-resume)
+    -- Keep original prePausePhase & pausedTrackPos if re-pausing mid-resume spin-up
     if self.phase ~= 'resuming_pause' then
         self.prePausePhase = (self.phase == 'battle_intro_beat') and 'playing' or self.phase
         self.pausedTrackPos = gMusic:getTime()
     end
     self.paused = true
     self.inVolumeMenu = false
-    self.goBannerTimer = 0 -- clear any lingering GO! banner immediately
+    self.goBannerTimer = 0
     if gLogger then
         gLogger:log('PAUSE', string.format(
             'beginPause (from=%s, track=%s, pos=%.2fs, queued=%s)',
@@ -208,63 +278,89 @@ function PlayState:beginPauseResume()
     self.inVolumeMenu = false
     self.goBannerTimer = 0
     self.phase = 'resuming_pause'
-    self.resumeTimer = 0
 
     local resumePhase = self.prePausePhase or 'playing'
     if gLogger then
         gLogger:log('PAUSE', 'beginPauseResume -> ' .. tostring(resumePhase))
     end
+
     if resumePhase == 'cutscene' then
-        -- Pure cutscenes: smoothly spin up right into the exact paused moment with NO 3-2-1-GO!
-        gMusic:startCutsceneResume(self.pausedTrackPos or 0, CONTINUE_SPINUP_DURATION, function()
+        -- Pure cutscenes: smoothly spin up right into exact paused moment with NO 3-2-1-GO!
+        gMusic:startPositionResume(self.pausedTrackPos or 0, CONTINUE_SPINUP_DURATION, function()
             self.phase = 'cutscene'
             if gLogger then gLogger:log('PAUSE', 'resumed cutscene at exact paused moment') end
         end, false)
     elseif gMusic:isLoopingTrack() then
         -- Looping battle tracks: tail spin-up -> 3-2-1-GO! on Beat 2 downbeat
         gMusic:startTailSpinup(CONTINUE_SPINUP_DURATION, function()
-            self.goBannerTimer = self.beatDuration
+            self.goBannerTimer = BEAT_DURATION
             self.phase = 'playing'
             if gLogger then gLogger:log('PAUSE', 'resumed playing on GO!') end
         end)
     else
-        -- Playable non-looping stages (e.g. Final Blow, Missile Swarm):
-        -- resume at exact paused position with 3-2-1-GO! (never jump to the end of the track)
-        gMusic:startCutsceneResume(self.pausedTrackPos or 0, CONTINUE_SPINUP_DURATION, function()
-            self.goBannerTimer = self.beatDuration
+        -- Playable non-looping stages (Final Blow, Missile Swarm):
+        -- resume at exact paused timestamp with 3-2-1-GO!
+        gMusic:startPositionResume(self.pausedTrackPos or 0, CONTINUE_SPINUP_DURATION, function()
+            self.goBannerTimer = BEAT_DURATION
             self.phase = 'playing'
             if gLogger then gLogger:log('PAUSE', 'resumed non-looping playable stage on GO!') end
         end, true)
     end
 end
 
+function PlayState:handlePlayerHit()
+    local result = self.player:takeHit()
+    if result == 'killed' then
+        self:beginDeathSequence()
+    end
+end
+
+function PlayState:beginDeathSequence()
+    self.phase = 'dying'
+    self.deathTimer = 0
+    self.deathTrackPos = gMusic:getTime()
+    self.goBannerTimer = 0
+    if gLogger then
+        gLogger:log('DEATH', string.format(
+            'player died (track=%s, pos=%.2fs, queued=%s)',
+            gMusic:getCurrentTrack(), self.deathTrackPos, tostring(gMusic:hasQueuedTransition())
+        ))
+    end
+    gMusic:startSlowdown(DEATH_SLOWDOWN_DURATION)
+end
+
 function PlayState:beginContinue()
     self.extraLives = math.max(0, self.extraLives - 1)
     self.phase = 'continuing'
-    self.resumeTimer = 0
+    self.continueRiseTimer = 0
     self.goBannerTimer = 0
     self.player:beginContinueRespawn()
 
-    -- fade away any on-screen shield pickup if the player respawns with a shield
+    -- Fade away any on-screen shield pickup if the player respawns with a shield
     if self.activePickup and self.activePickup.kind == 'shield' and self.player.hasShield then
         self.activePickup:startFadeOut()
     end
 
     local onGo = function()
-        self.goBannerTimer = self.beatDuration
+        self.goBannerTimer = BEAT_DURATION
         self.player.invulnTimer = CONTINUE_GO_IFRAMES
         self.phase = 'playing'
+        if gLogger then gLogger:log('DEATH', 'continued playing on GO!') end
     end
 
     if gMusic:isLoopingTrack() then
         gMusic:startTailSpinup(CONTINUE_SPINUP_DURATION, onGo)
     else
-        gMusic:startCutsceneResume(gMusic:getTime(), CONTINUE_SPINUP_DURATION, onGo, true)
+        gMusic:startPositionResume(self.deathTrackPos or 0, CONTINUE_SPINUP_DURATION, onGo, true)
     end
 end
 
--- Exact Firepower upgrade target level from docs/DESIGN.md:
--- 1 (start), 2 (after 2nd disabled), 3 (after 4th), 4 (after 6th), 5 (after 1st destroyed in Battle 3)
+-- =========================================================================
+-- Progression, Pickups & Part Destruction
+-- =========================================================================
+
+-- Exact Firepower upgrade schedule (docs/DESIGN.md):
+-- 1 (start), 2 (2nd disabled), 3 (4th disabled), 4 (6th disabled), 5 (1st destroyed in Battle 3)
 function PlayState:getTargetShotLevel()
     if self.battle3PartsDestroyed >= 1 then
         return 5
@@ -303,8 +399,8 @@ function PlayState:onPartDisabled(part)
         end
     end
 
-    -- Battle 2 music escalation thresholds:
-    -- 3/5 -> secretly lock remaining parts from taking damage until pt4 starts!
+    -- Battle 2 (Game Stage 5) escalation:
+    -- 3/5 -> secretly lock remaining parts until pt4 starts
     -- 4/5 (once on pt4) -> 1 final loop of pt4 with Crab's climax dialogue
     if self.boss.battleStage == 2 then
         local disabled = self.boss:getDisabledCount()
@@ -321,74 +417,20 @@ function PlayState:onPartDisabled(part)
     end
 end
 
-function PlayState:armBattle2FinalLoop()
-    self.battle2FinalLoopArmed = true
-    gMusic:queueFinalLoop(
-        function()
-            self.dialogue:show('Crab', 'That\'s it! I\'m putting an end to this!!!', 5.0)
-        end,
-        function()
-            -- Stage 6 cutscene arrives in Stage 10; for now seamlessly advance to Battle 3
-            self:startBattleStage(3)
-        end
-    )
-end
+-- =========================================================================
+-- Update & Render
+-- =========================================================================
 
-function PlayState:onHiddenStageThreshold()
-    if gMusic:hasQueuedTransition() then return end
-
-    if self.boss.battleStage == 1 then
-        -- Wait invisibly until current pt1/pt2 finishes, then complete final part & move to Battle 2
-        gMusic:queueTransition(function()
-            local finalPart = self.boss:finishPendingFinalPart()
-            if finalPart then
-                self:onPartDisabled(finalPart)
-            end
-            self:startBattleStage(2)
-        end)
-    elseif self.boss.battleStage == 3 then
-        -- Wait invisibly until current pt1/pt2 finishes, then break final part & play Final Blow
-        gMusic:queueTransition(function()
-            local finalPart = self.boss:finishPendingFinalPart()
-            if finalPart then
-                self:onPartDisabled(finalPart)
-            end
-            self.dialogue:show('Crab', 'Nooo! This can\'t be!!!', 4.5)
-            gMusic:playOnce('final_blow', function()
-                gStateMachine:change('title', { background = self.background })
-            end)
-        end)
-    end
-end
-
-function PlayState:handlePlayerHit()
-    local result = self.player:takeHit()
-    if result == 'killed' then
-        self:beginDeathSequence()
-    end
-end
-
-function PlayState:beginDeathSequence()
-    self.phase = 'dying'
-    self.deathTimer = 0
-    self.goBannerTimer = 0
-    if gLogger then
-        gLogger:log('DEATH', string.format(
-            'player died (track=%s, pos=%.2fs, queued=%s)',
-            gMusic:getCurrentTrack(), gMusic:getTime(), tostring(gMusic:hasQueuedTransition())
-        ))
-    end
-    gMusic:startSlowdown(DEATH_SLOWDOWN_DURATION)
-end
-
--- keeps the world alive (background, boss sway, in-flight shots, sparks, pickups)
--- across playing, dying, game_over, and continuing phases
+-- Updates live world entities (background, boss sway, in-flight shots, sparks, pickups).
+-- Called ONLY in live-battle phases ('playing', 'dying', 'game_over', 'continuing')—
+-- NEVER during 'cutscene' or 'battle_intro_beat' so the boss stays centered until Beat 2.
+-- (Dev Stage 7 note: new boss attacks will only initiate when allowNewBossAttacks == true.)
 function PlayState:updateWorld(dt, allowPickupCollect)
     self.background:update(dt)
-    self.boss:update(dt)
+    self.boss:update(dt, true)
     self.dialogue:update(dt)
 
-    -- update in-flight player shots (still resolve impacts if already fired)
+    -- In-flight player shots still resolve impacts cleanly even after death
     for i = #self.shots, 1, -1 do
         local shot = self.shots[i]
         shot:update(dt)
@@ -416,7 +458,7 @@ function PlayState:updateWorld(dt, allowPickupCollect)
         end
     end
 
-    -- update active pickup (drifts down even during dying / game over / continue)
+    -- Active pickup drifts down even during dying / game_over / continuing
     if self.activePickup then
         self.activePickup:update(dt)
         if allowPickupCollect and self.activePickup:collidesPlayer(self.player) then
@@ -431,7 +473,7 @@ function PlayState:updateWorld(dt, allowPickupCollect)
         end
     end
 
-    -- update brief hit sparks / explosions so they never freeze on death
+    -- Brief impact sparks never freeze on death
     for i = #self.sparks, 1, -1 do
         self.sparks[i].timer = self.sparks[i].timer - dt
         if self.sparks[i].timer <= 0 then
@@ -452,24 +494,7 @@ function PlayState:updateDying(dt)
 end
 
 function PlayState:update(dt)
-    if love.keyboard.wasPressed('f1') then
-        self.debugMode = not self.debugMode
-    end
-
-    -- F1 choreography cue-tapper works in any phase so Andrew can tap beats anytime
-    if self.debugMode and love.keyboard.wasPressed('c') then
-        local entry = string.format(
-            '%s | %.2fs | beat %d',
-            gMusic:getCurrentTrack(),
-            gMusic:getTime(),
-            gMusic:getBeat()
-        )
-        table.insert(self.tappedCues, entry)
-        if #self.tappedCues > 5 then
-            table.remove(self.tappedCues, 1)
-        end
-        print('[CUE] ' .. entry)
-    end
+    self.debug:handleGlobalInput()
 
     if self.phase == 'game_over' then
         self:updateWorld(dt, false)
@@ -491,15 +516,14 @@ function PlayState:update(dt)
         return
     end
 
-    if (self.phase == 'playing' or self.phase == 'cutscene' or self.phase == 'resuming_pause' or self.phase == 'battle_intro_beat')
-        and (love.keyboard.wasPressed('escape') or love.keyboard.wasPressed('p')) then
+    if self:canPauseNow() and (love.keyboard.wasPressed('escape') or love.keyboard.wasPressed('p')) then
         self:beginPause()
         return
     end
 
     if self.phase == 'battle_intro_beat' then
         -- Hold ALL battle mechanics (no boss sway, no attacks, no shooting, no player movement)
-        -- until MusicManager fires the exact Beat-2 downbeat callback!
+        -- until MusicManager fires the exact Beat-2 downbeat callback.
         self.background:update(dt)
         self.boss:update(dt, false)
         return
@@ -507,18 +531,15 @@ function PlayState:update(dt)
         self:updateDying(dt)
         return
     elseif self.phase == 'continuing' then
-        self.resumeTimer = self.resumeTimer + dt
+        self.continueRiseTimer = self.continueRiseTimer + dt
         self:updateWorld(dt, false)
         self.player:updateTimers(dt)
-        self.player:setContinueRiseProgress(self.resumeTimer / CONTINUE_SPINUP_DURATION)
+        self.player:setContinueRiseProgress(self.continueRiseTimer / CONTINUE_SPINUP_DURATION)
         return
     elseif self.phase == 'resuming_pause' then
-        -- world stays completely frozen until MusicManager fires GO!
+        -- World stays completely frozen until MusicManager finishes resume
         return
     elseif self.phase == 'cutscene' then
-        if self.goBannerTimer > 0 then
-            self.goBannerTimer = math.max(0, self.goBannerTimer - dt)
-        end
         self.background:update(dt)
         self.boss:update(dt, false)
         self.dialogue:update(dt)
@@ -532,31 +553,9 @@ function PlayState:update(dt)
         return
     end
 
-    -- F1 debug shortcuts for testing Battle 1/2/3, shield, hits, dialogue, and sync
-    if self.debugMode then
-        if love.keyboard.wasPressed('1') then
-            self:startBattleStage(1)
-            return
-        elseif love.keyboard.wasPressed('2') then
-            self:startBattleStage(2)
-            return
-        elseif love.keyboard.wasPressed('3') then
-            self:startBattleStage(3)
-            return
-        elseif love.keyboard.wasPressed('b') then
-            if not self.player.permanentShield then
-                self.player.hasShield = not self.player.hasShield
-            end
-        elseif love.keyboard.wasPressed('h') then
-            self:handlePlayerHit()
-            if self.phase ~= 'playing' then return end
-        elseif love.keyboard.wasPressed('t') then
-            self.dialogue:show('Crab', 'Test dialogue synced to the Show-Coordinator Timeline!', 3.0)
-        elseif love.keyboard.wasPressed('[') then
-            RESUME_SYNC_OFFSET = RESUME_SYNC_OFFSET - 0.05
-        elseif love.keyboard.wasPressed(']') then
-            RESUME_SYNC_OFFSET = RESUME_SYNC_OFFSET + 0.05
-        end
+    -- Active 'playing' phase
+    if self.debug:handlePlayInput(self) then
+        return
     end
 
     if self.goBannerTimer > 0 then
@@ -565,7 +564,7 @@ function PlayState:update(dt)
 
     self.player:update(dt)
 
-    -- always-on auto-fire straight ahead (1..5 streams)
+    -- Always-on auto-fire straight ahead (1..5 streams)
     self.fireTimer = self.fireTimer + dt
     while self.fireTimer >= PLAYER_FIRE_INTERVAL do
         self.fireTimer = self.fireTimer - PLAYER_FIRE_INTERVAL
@@ -577,7 +576,7 @@ function PlayState:update(dt)
 
     self:updateWorld(dt, true)
 
-    -- boss contact damage (no invisible ceiling)
+    -- Boss contact damage (no invisible ceiling)
     self.playerTouchingBoss = self.boss:collidesPlayer(self.player)
     if self.playerTouchingBoss then
         self:handlePlayerHit()
@@ -596,7 +595,7 @@ function PlayState:render()
         self.activePickup:render()
     end
 
-    -- brief impact sparks (orange on damage, muted gray-blue on glancing non-damageable hit)
+    -- Brief impact sparks (orange on damage, muted gray-blue on glancing non-damageable hit)
     for _, spark in ipairs(self.sparks) do
         if spark.glancing then
             love.graphics.setColor(0.7, 0.78, 0.88, 0.8)
@@ -629,60 +628,9 @@ function PlayState:render()
         love.graphics.setColor(1, 1, 1, 1)
     end
 
-    -- F1 debug hitbox, live music clock & cue-tapper overlay (zero HUD when off)
-    if self.debugMode then
-        self.boss:renderDebug()
-        for _, shot in ipairs(self.shots) do
-            shot:renderDebug()
-        end
-        self.player:renderDebug(self.playerTouchingBoss)
+    self.debug:render(self)
 
-        local disabled, total = self.boss:getDisabledCount()
-        local boxH = 265 + (#self.tappedCues > 0 and (18 + #self.tappedCues * 20) or 0)
-        love.graphics.setColor(0, 0, 0, 0.74)
-        love.graphics.rectangle('fill', 12, 12, 480, boxH, 8, 8)
-        love.graphics.setFont(gFonts['body'])
-        love.graphics.setColor(0.35, 1, 0.5, 1)
-
-        local cueLines = ''
-        if #self.tappedCues > 0 then
-            cueLines = '\n--- Tapped Cues ---\n' .. table.concat(self.tappedCues, '\n')
-        end
-
-        love.graphics.print(
-            string.format(
-                'DEBUG [F1]  |  v%s  |  FPS: %d  |  %s\n' ..
-                'Track: %s (%.2fs / Beat %d)\n' ..
-                'Battle: %d (1/2/3)  |  Parts: %d/%d (tot %d)\n' ..
-                'HP: %d/%d  |  Lives: %d  |  Shield: %s (B)\n' ..
-                'Shot Lvl: %d/%d  |  Rate: %.2fx  |  Queued: %s\n' ..
-                'Keys: H=hit  T=dialogue  C=tap cue  [/]=sync (%+.2f)\n' ..
-                'Phase: %s%s',
-                BUILD_VERSION,
-                love.timer.getFPS(),
-                self.difficulty,
-                gMusic:getCurrentTrack(),
-                gMusic:getTime(),
-                gMusic:getBeat(),
-                self.boss.battleStage,
-                disabled, total, self.totalPartsDisabled,
-                self.player.hp, self.player.maxHp,
-                self.extraLives,
-                self.player.hasShield and 'ON' or 'off',
-                self.player.shotLevel,
-                self:getTargetShotLevel(),
-                self.boss.fireRateMultiplier,
-                gMusic:hasQueuedTransition() and 'YES' or 'no',
-                RESUME_SYNC_OFFSET,
-                self.phase,
-                cueLines
-            ),
-            22, 20
-        )
-        love.graphics.setColor(1, 1, 1, 1)
-    end
-
-    -- Game Over transparent gray overlay + menu
+    -- Game Over / Pause overlays
     if self.phase == 'game_over' then
         love.graphics.setColor(0.22, 0.23, 0.26, 0.68)
         love.graphics.rectangle('fill', 0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT)

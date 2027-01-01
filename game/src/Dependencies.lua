@@ -31,6 +31,7 @@ require 'src/BossPart'
 require 'src/Boss'
 require 'src/MenuUI'
 require 'src/VolumeControlsPanel'
+require 'src/DebugOverlay'
 
 -- game states
 require 'src/states/BaseState'

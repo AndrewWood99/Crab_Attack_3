@@ -27,7 +27,7 @@ function love.load()
 
     love.window.setTitle('Crab Attack 3')
 
-    -- initialize our 3:4 portrait virtual resolution (960x1280)
+    -- initialize our 4:3 arcade virtual resolution (960x720)
     push:setupScreen(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, WINDOW_WIDTH, WINDOW_HEIGHT, {
         vsync = true,
         fullscreen = false,

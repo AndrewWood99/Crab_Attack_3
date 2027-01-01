@@ -108,10 +108,6 @@ function Player:updateDeadDrift(dt)
     self.y = self.y + PLAYER_DEAD_DRIFT_SPEED * dt
 end
 
-function Player:isOffBottom()
-    return self.y > VIRTUAL_HEIGHT + 20
-end
-
 function Player:updateTimers(dt)
     self.blinkClock = self.blinkClock + dt
     if self.invulnTimer > 0 then

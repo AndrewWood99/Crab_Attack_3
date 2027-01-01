@@ -12,14 +12,13 @@ Timeline = Class{}
 
 function Timeline:init(cues)
     self.cues = {}
-    local beatDur = 60 / BATTLE_BPM
     for _, cue in ipairs(cues or {}) do
         local copy = {}
         for k, v in pairs(cue) do
             copy[k] = v
         end
         if copy.time == nil and copy.beat ~= nil then
-            copy.time = (copy.beat - 1) * beatDur
+            copy.time = (copy.beat - 1) * BEAT_DURATION
         end
         copy.time = copy.time or 0
         copy.fired = false

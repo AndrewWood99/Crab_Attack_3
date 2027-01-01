@@ -3,7 +3,7 @@
 
     -- Background Class --
 
-    Scrolls the space background seamlessly downward across the 3:4 playfield.
+    Scrolls the space background seamlessly downward across the virtual playfield.
 ]]
 
 Background = Class{}
