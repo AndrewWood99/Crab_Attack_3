@@ -39,6 +39,7 @@ function BossAttacks:init(boss)
     self.laser = LaserBeam()
     self.projectiles = {}
     self.burstRings = {}
+    self.explosions = {}
     self:reset()
 end
 
@@ -46,6 +47,7 @@ function BossAttacks:reset()
     self.laser:clear()
     self.projectiles = {}
     self.burstRings = {}
+    self.explosions = {}
 
     if self.boss.parts and self.boss.parts.right_claw then
         self.boss.parts.right_claw:setOpen(false)
@@ -165,10 +167,10 @@ function BossAttacks:aimArmAtClaw(arm, claw, armBaseAngle, wristLocalX, wristLoc
 end
 
 -- =========================================================================
--- Bottom Center Shooter (Independent Pace)
+-- Bottom Center Shooter (Straight-Down Floor-Sweep Splitter; Ramps w/ Parts)
 -- =========================================================================
 
-function BossAttacks:updateBottomShooter(dt, allowNewAttacks, player)
+function BossAttacks:updateBottomShooter(dt, allowNewAttacks)
     local bottom = self.boss.parts.bottom
     if not bottom then return end
 
@@ -183,12 +185,12 @@ function BossAttacks:updateBottomShooter(dt, allowNewAttacks, player)
 
     self.bottomTimer = self.bottomTimer - dt
     if self.bottomTimer <= 0 then
-        -- Pace depends ONLY on difficulty (never speeds up when other parts are disabled)
-        self.bottomTimer = BOSS_BOTTOM_FIRE_INTERVAL / self.attackRateMult
+        -- Participates in smooth fire-rate ramp as other parts are disabled
+        local rate = math.max(0.25, self.attackRateMult * (self.boss.fireRateMultiplier or 1.0))
+        self.bottomTimer = BOSS_BOTTOM_FIRE_INTERVAL / rate
         local mx, my = bottom:localToWorld(BOTTOM_MUZZLE_X, BOTTOM_MUZZLE_Y, self.boss.x, self.boss.y, self.boss.scale)
-        local px, py = self:getPlayerTarget(player)
-        local angle = math.atan2(py - my, px - mx)
-        self:spawnProjectile(mx, my, angle, BOSS_ORANGE_SHOT_SPEED, 'orange_rhombus')
+        -- Fires slightly larger slow rhombus straight down to flush bottom-edge campers
+        self:spawnProjectile(mx, my, math.pi / 2, BOSS_ORANGE_SHOT_SPEED, 'orange_splitter')
         self.bottomRecoil = 1.0
     end
 end
@@ -748,17 +750,33 @@ function BossAttacks:update(dt, allowNewAttacks, player)
         self.swipeBreatherTimer = math.max(0, self.swipeBreatherTimer - dt)
     end
 
-    self:updateBottomShooter(dt, allowNewAttacks, player)
+    self:updateBottomShooter(dt, allowNewAttacks)
     self:updateRightClaw(dt, allowNewAttacks, player)
     self:updateLeftClaw(dt, allowNewAttacks, player)
 
-    -- Update in-flight dodge-only projectiles
+    -- Update in-flight dodge-only projectiles (and handle bottom-shooter split pops)
+    local toSpawn = {}
     for i = #self.projectiles, 1, -1 do
         local p = self.projectiles[i]
         p:update(dt)
+        if p.readyToSplit then
+            -- Pop with orange-circle/red-outline explosion and split horizontally left & right
+            table.insert(self.explosions, {
+                x = p.x,
+                y = p.y,
+                timer = 0,
+                duration = 0.24,
+                maxRadius = 34
+            })
+            table.insert(toSpawn, { x = p.x - 10, y = p.y, angle = math.pi, speed = BOSS_ORANGE_SPLIT_SPEED, kind = 'orange_rhombus' })
+            table.insert(toSpawn, { x = p.x + 10, y = p.y, angle = 0,       speed = BOSS_ORANGE_SPLIT_SPEED, kind = 'orange_rhombus' })
+        end
         if p.remove then
             table.remove(self.projectiles, i)
         end
+    end
+    for _, s in ipairs(toSpawn) do
+        self:spawnProjectile(s.x, s.y, s.angle, s.speed, s.kind)
     end
 
     -- Update icy burst flash rings
@@ -768,6 +786,15 @@ function BossAttacks:update(dt, allowNewAttacks, player)
         ring.alpha = ring.alpha - dt * 3.6
         if ring.alpha <= 0 then
             table.remove(self.burstRings, i)
+        end
+    end
+
+    -- Update brief orange-circle / red-outline explosions (docs/DESIGN.md spec)
+    for i = #self.explosions, 1, -1 do
+        local exp = self.explosions[i]
+        exp.timer = exp.timer + dt
+        if exp.timer >= exp.duration then
+            table.remove(self.explosions, i)
         end
     end
 end
@@ -799,7 +826,7 @@ function BossAttacks:collidesPlayer(player)
 end
 
 -- Draws placeholder open 3-prong mechanical claw (matte, non-glowing, until RightHandOpen.png is added),
--- left claw growing ice spikes, icy burst rings, laser beam, and enemy projectiles.
+-- left claw growing ice spikes, icy burst rings, explosions, laser beam, and enemy projectiles.
 function BossAttacks:render()
     local scale = self.boss.scale
 
@@ -873,10 +900,23 @@ function BossAttacks:render()
         love.graphics.setLineWidth(1)
     end
 
-    -- 4. Right claw laser beam (aiming / arming / firing)
+    -- 4. Brief solid orange circles with red outlines (splitter pop explosions)
+    for _, exp in ipairs(self.explosions) do
+        local t = clamp(exp.timer / exp.duration, 0, 1)
+        local r = lerp(12, exp.maxRadius, 1 - (1 - t) * (1 - t))
+        local alpha = 1 - t
+        love.graphics.setColor(1.0, 0.52, 0.08, 0.92 * alpha)
+        love.graphics.circle('fill', exp.x, exp.y, r)
+        love.graphics.setColor(1.0, 0.16, 0.06, alpha)
+        love.graphics.setLineWidth(3)
+        love.graphics.circle('line', exp.x, exp.y, r)
+        love.graphics.setLineWidth(1)
+    end
+
+    -- 5. Right claw laser beam (aiming / arming / firing)
     self.laser:render()
 
-    -- 5. Enemy projectiles (orange rhombuses & ice spikes)
+    -- 6. Enemy projectiles (orange splitters, split rhombuses & ice spikes)
     for _, p in ipairs(self.projectiles) do
         p:render()
     end

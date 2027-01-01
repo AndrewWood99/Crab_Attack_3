@@ -111,7 +111,7 @@ All music clips in `archive/Crab Attack Music/` were sliced from `Space-Battle.m
   - The crab's idle hover motion is default and is overridden per-part by active attack animations, resuming smoothly once each attack ends.
   - **Claws never swipe at the same time** (always preserves a clear dodge lane).
   - **Orange rhombuses and ice spikes are dodge-only** (player shots pass over them); **only missiles** (Stage 4 chase + Battles 2 & 3) are shootable.
-- **Bottom Center Shooter:** Fires slow projectiles (stout orange rhombuses) straight toward the player's position at the moment of spawn, continuously at its own independent pace regardless of other attacks or damaged parts (scaled by difficulty only). When disabled: stops shooting.
+- **Bottom Center Shooter:** Fires a slightly larger slow orange rhombus straight down; when it reaches just above the bottom of the screen, it shakes briefly, pops with an orange/red explosion visual, and splits into two stout orange rhombuses traveling in opposite horizontal directions along the bottom edge (flushing bottom-edge campers up into the claw attack zone). Participates in the smooth fire-rate ramp as other parts are disabled. When disabled: stops shooting.
 - **Right Claw:**
   1. *Swipe:* Claws open/extend, arm pulls back, then swipes across most of the right side of the playable area.
   2. *Aimed Laser (powerful attack):* The right claw itself rotates to aim; a thin transparent aiming beam emanates from the gaping hole in the palm along the claw's vector → claw angle locks + brief arming telegraph (dodge window) → instant sustained solid blue beam anchored to the claw's palm as the crab continues swaying.

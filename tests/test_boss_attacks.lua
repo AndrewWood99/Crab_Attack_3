@@ -91,9 +91,10 @@ do
     print('PASS 1: All 4 claw attacks ran cleanly over 60s with ZERO simultaneous swipes')
 end
 
--- Test 2: Bottom Shooter cadence is completely independent of disabled parts
+-- Test 2: Bottom Shooter fires slightly larger orange_splitter straight down, shakes near bottom,
+-- explodes & splits into two opposite horizontal orange_rhombus shots, AND speeds up as parts break
 do
-    local function countOrangeShots(disableClaws)
+    local function countSplitters(disableClaws)
         local boss = Boss(DIFFICULTY_CONFIG['Standard'])
         if disableClaws then
             boss.parts.left_claw.state = 'disabled'
@@ -102,27 +103,41 @@ do
             boss.fireRateMultiplier = boss.targetFireRateMultiplier -- fully ramped
         end
         local player = makeMockPlayer(480, 600)
-        local spawned = 0
+        local spawnedSplitters = 0
+        local sawShaking, sawSplitLeft, sawSplitRight, sawExplosion = false, false, false, false
         local seen = {}
-        for _ = 1, 600 do -- 10 seconds
+        for _ = 1, 900 do -- 15 seconds
             boss:update(DT, true, true, player)
+            if #boss.attacks.explosions > 0 then sawExplosion = true end
             for _, p in ipairs(boss.attacks.projectiles) do
-                if p.kind == 'orange_rhombus' and not seen[p] then
-                    seen[p] = true
-                    spawned = spawned + 1
+                if p.kind == 'orange_splitter' then
+                    if not seen[p] then
+                        seen[p] = true
+                        spawnedSplitters = spawnedSplitters + 1
+                        assertNear(p.vx, 0, 0.01, 'orange_splitter travels straight down (vx == 0)')
+                        if p.vy <= 0 then error('FAIL [splitter]: expected vy > 0') end
+                    end
+                    if p.state == 'shaking' then sawShaking = true end
+                elseif p.kind == 'orange_rhombus' then
+                    assertNear(p.vy, 0, 0.01, 'split rhombus travels horizontally (vy == 0)')
+                    if p.vx < -50 then sawSplitLeft = true end
+                    if p.vx > 50 then sawSplitRight = true end
                 end
             end
         end
-        return spawned
+        assertEq(sawShaking, true, 'orange_splitter shook near bottom edge')
+        assertEq(sawExplosion, true, 'orange_splitter spawned explosion visual')
+        assertEq(sawSplitLeft and sawSplitRight, true, 'orange_splitter split into left & right horizontal rhombuses')
+        return spawnedSplitters
     end
 
-    local normalCount = countOrangeShots(false)
-    local rampedCount = countOrangeShots(true)
-    assertEq(normalCount, rampedCount, 'bottom shooter cadence must not change when claws are disabled')
-    if normalCount < 5 then
-        error('FAIL [bottom shooter]: expected >=5 shots in 10s, got ' .. tostring(normalCount))
+    local normalCount = countSplitters(false)
+    local rampedCount = countSplitters(true)
+    if rampedCount <= normalCount then
+        error(string.format('FAIL [bottom ramp]: expected ramped (%d) > normal (%d)', rampedCount, normalCount))
     end
-    print(string.format('PASS 2: Bottom shooter fired %d orange rhombuses in 10s (identical with/without disabled claws)', normalCount))
+    print(string.format('PASS 2: Bottom shooter splitters ramp up (%d -> %d in 15s) & split left/right along bottom edge',
+        normalCount, rampedCount))
 end
 
 -- Test 3: Right Claw rotates to aim; beam stays anchored to palm bore & locked angle as crab sways
