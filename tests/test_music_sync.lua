@@ -233,4 +233,110 @@ do
     print(string.format('PASS 5: Pause w/ queued pt4 transition -> GO! on %s @ %.3fs (no freeze!)', goTrack, goPos))
 end
 
+-- Test 6: Battle 1, Battle 2 (after pt0 cutscene), and Battle 3 all fire onDownbeat
+-- on exact Beat 2 (0.30s), NOT on Beat 1 (0.00s..0.28s)
+for _, case in ipairs({
+    { name = 'Battle 1', seq = { 'battle1_pt1', 'battle1_pt2' } },
+    { name = 'Battle 2', seq = { 'battle2_pt2', 'battle2_pt3' }, introClip = 'battle2_pt0' },
+    { name = 'Battle 3', seq = { 'battle3_pt1', 'battle3_pt2' } }
+}) do
+    activeMocks = {}
+    local mm = MusicManager()
+    local started, startTrack, startPos = false, nil, nil
+    local firedDuringBeat1 = false
+
+    local function startBattle()
+        mm:playAlternating(case.seq, function()
+            started = true
+            startTrack = mm:getCurrentTrack()
+            startPos = mm:getTime()
+        end)
+    end
+
+    if case.introClip then
+        mm:playOnce(case.introClip, startBattle)
+        -- run through the 9.6s intro cutscene track until battle2_pt2 starts
+        for _ = 1, 600 do
+            step(mm, DT)
+            if mm:getCurrentTrack() == case.seq[1] then break end
+        end
+        assertEq(mm:getCurrentTrack(), case.seq[1], case.name .. ' transitioned from intro clip')
+    else
+        startBattle()
+    end
+
+    -- Step through Beat 1 (first 0.25s = 15 frames): onDownbeat MUST NOT have fired yet
+    for _ = 1, 15 do
+        step(mm, DT)
+        if started then firedDuringBeat1 = true end
+    end
+    assertEq(firedDuringBeat1, false, case.name .. ' must NOT start gameplay during Beat 1')
+
+    -- Continue stepping until Beat 2 (0.30s)
+    for _ = 1, 30 do
+        step(mm, DT)
+        if started then break end
+    end
+
+    assertEq(started, true, case.name .. ' fired onDownbeat')
+    assertEq(startTrack, case.seq[1], case.name .. ' started on ' .. case.seq[1])
+    assertNear(startPos, 0.30, 0.025, case.name .. ' gameplay starts on Beat 2 (0.30s)')
+    print(string.format('PASS 6 (%s): battle start held through Beat 1, fires on %s @ %.3fs (Beat 2)',
+        case.name, startTrack, startPos))
+end
+
+-- Test 7: Boss stays centered and does NOT sway horizontally during Beat 1 / cutscenes,
+-- then immediately starts swaying once Beat 2 enables gameplay (allowSway = true)
+do
+    -- Lightweight Boss stub with mock graphics so we can test Boss:update(dt, allowSway) headlessly
+    local function mockImg(w, h)
+        return { getWidth = function() return w end, getHeight = function() return h end }
+    end
+    gTextures = {
+        bossBody = mockImg(800, 600),
+        bossRightClaw = mockImg(200, 200),
+        bossLeftClaw = mockImg(200, 200),
+        bossBottom = mockImg(100, 100),
+        bossCore = mockImg(100, 100)
+    }
+    gSettings = {
+        difficulty = 'Standard',
+        getDifficultyConfig = function() return { bossHpScale = 1.0, attackRateScale = 1.0 } end
+    }
+    require 'src/BossPart'
+    require 'src/Boss'
+
+    activeMocks = {}
+    local mm = MusicManager()
+    local boss = Boss()
+    boss:setBattleStage(2)
+    boss:centerImmediately()
+    local centerX = boss:getCenterX()
+
+    local gameplayActive = false
+    mm:playAlternating({ 'battle2_pt2', 'battle2_pt3' }, function()
+        gameplayActive = true
+    end)
+
+    -- Simulate Beat 1 (15 frames = 0.25s): boss must NOT move horizontally at all
+    for _ = 1, 15 do
+        step(mm, DT)
+        boss:update(DT, gameplayActive)
+        assertNear(boss.x, centerX, 0.0001, 'boss must stay centered during Beat 1')
+    end
+    assertEq(gameplayActive, false, 'gameplay still held before Beat 2')
+
+    -- Cross Beat 2 (0.30s) and run 10 more frames: boss must now be swaying
+    for _ = 1, 20 do
+        step(mm, DT)
+        boss:update(DT, gameplayActive)
+    end
+    assertEq(gameplayActive, true, 'gameplay activated on Beat 2')
+    if math.abs(boss.x - centerX) < 1.0 then
+        error('FAIL [boss sway]: expected boss to sway after Beat 2, but boss.x stayed at ' .. tostring(boss.x))
+    end
+    print(string.format('PASS 7: Boss stayed centered (x=%.1f) on Beat 1, swayed to x=%.1f after Beat 2',
+        centerX, boss.x))
+end
+
 print('ALL MUSIC SYNC REGRESSION TESTS PASSED!')

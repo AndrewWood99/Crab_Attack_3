@@ -136,27 +136,23 @@ function PlayState:rebuildGameOverMenu()
     })
 end
 
--- Holds gameplay for the 1-beat pickup of a battle track so gameplay kicks off
--- dead-on the Beat 2 cymbal crash (for Battles 1, 2, and 3)
+-- Single source of truth for starting any battle on its exact musical downbeat:
+-- keeps boss centered & holds ALL gameplay mechanics until MusicManager fires onDownbeat (Beat 2).
 function PlayState:beginBattleOnDownbeat(tracks)
-    gMusic:playAlternating(tracks)
-    local downbeatOff = gMusic:getDownbeatOffset(tracks[1])
-    if downbeatOff > 0.005 then
-        self.phase = 'battle_intro_beat'
-        self.battleIntroTarget = downbeatOff
-    else
-        self.phase = 'playing'
-    end
-    if gLogger then
-        gLogger:log('STAGE', string.format(
-            'beginBattleOnDownbeat %s (phase=%s, target=%.2fs)',
-            tracks[1], self.phase, downbeatOff
-        ))
-    end
+    self.phase = 'battle_intro_beat'
+    gMusic:playAlternating(tracks, function()
+        if self.phase == 'battle_intro_beat' then
+            self.phase = 'playing'
+            if gLogger then
+                gLogger:log('STAGE', string.format('battle gameplay started on downbeat (%s @ %.3fs)', tracks[1], gMusic:getTime()))
+            end
+        end
+    end)
 end
 
 function PlayState:startBattleStage(battleNum)
     self.boss:setBattleStage(battleNum)
+    self.boss:centerImmediately()
     self.shieldDropsThisStage = 0
     self.battle2Pt4Armed = false
     self.battle2FinalLoopArmed = false
@@ -481,15 +477,10 @@ function PlayState:update(dt)
     end
 
     if self.phase == 'battle_intro_beat' then
+        -- Hold ALL battle mechanics (no boss sway, no attacks, no shooting, no player movement)
+        -- until MusicManager fires the exact Beat-2 downbeat callback!
         self.background:update(dt)
-        self.boss:update(dt)
-        local target = self.battleIntroTarget or 0
-        if gMusic:getTime() >= target or gMusic:getDuration() <= 0 then
-            self.phase = 'playing'
-            if gLogger then
-                gLogger:log('STAGE', string.format('battle gameplay started on Beat 2 (%.3fs)', gMusic:getTime()))
-            end
-        end
+        self.boss:update(dt, false)
         return
     elseif self.phase == 'dying' then
         self:updateDying(dt)
@@ -508,6 +499,7 @@ function PlayState:update(dt)
             self.goBannerTimer = math.max(0, self.goBannerTimer - dt)
         end
         self.background:update(dt)
+        self.boss:update(dt, false)
         self.dialogue:update(dt)
         if self.timeline then
             self.timeline:update(gMusic:getTime(), function(cue)

@@ -248,18 +248,28 @@ function Boss:recomputeFireRateTarget()
     self.targetFireRateMultiplier = 1.0 + ratio * 0.65
 end
 
-function Boss:update(dt)
-    -- consistent slow side-to-side sway with tunable edge overhang
-    self.x = self.x + self.direction * BOSS_SWAY_SPEED * dt
-    local minX = -self.overhang
-    local maxX = VIRTUAL_WIDTH - self.width + self.overhang
+function Boss:getCenterX()
+    return (VIRTUAL_WIDTH - self.width) / 2
+end
 
-    if self.x <= minX then
-        self.x = minX
-        self.direction = 1
-    elseif self.x >= maxX then
-        self.x = maxX
-        self.direction = -1
+function Boss:centerImmediately()
+    self.x = self:getCenterX()
+end
+
+function Boss:update(dt, allowSway)
+    if allowSway ~= false then
+        -- consistent slow side-to-side sway with tunable edge overhang (active battle only)
+        self.x = self.x + self.direction * BOSS_SWAY_SPEED * dt
+        local minX = -self.overhang
+        local maxX = VIRTUAL_WIDTH - self.width + self.overhang
+
+        if self.x <= minX then
+            self.x = minX
+            self.direction = 1
+        elseif self.x >= maxX then
+            self.x = maxX
+            self.direction = -1
+        end
     end
 
     -- smooth hover animation (25 Hz step, dt-driven)

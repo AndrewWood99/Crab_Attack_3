@@ -55,6 +55,7 @@ function MusicManager:init()
     -- queued end-of-track transitions (hidden sync wait)
     self.queuedTransition = nil
     self.finalLoopState = nil -- { phase = 'waiting'|'playing', onStart, onEnd }
+    self.pendingDownbeat = nil -- { targetTime, callback } for battle-start Beat-2 alignment
 
     -- slowdown & spin-up state
     -- 'normal', 'slowdown', 'stopped', 'spinup', 'countdown'
@@ -92,6 +93,7 @@ function MusicManager:stopAll()
     self.sequence = nil
     self.queuedTransition = nil
     self.finalLoopState = nil
+    self.pendingDownbeat = nil
     self.mode = 'stopped'
     self.currentPitch = 1.0
     self.countdownLabel = nil
@@ -128,6 +130,7 @@ function MusicManager:playLoop(key)
     self.onSequenceFinish = nil
     self.queuedTransition = nil
     self.finalLoopState = nil
+    self.pendingDownbeat = nil
     self.mode = 'normal'
     self.countdownLabel = nil
     local nativeLoop = (key == 'title')
@@ -141,21 +144,37 @@ function MusicManager:playOnce(key, onFinish)
     self.onSequenceFinish = onFinish
     self.queuedTransition = nil
     self.finalLoopState = nil
+    self.pendingDownbeat = nil
     self.mode = 'normal'
     self.countdownLabel = nil
     self:startClip(key, false)
 end
 
-function MusicManager:playAlternating(keys)
+-- Starts an alternating battle sequence. If onDownbeat is provided, fires it on the
+-- exact musical downbeat of keys[1] (e.g. Beat 2 cymbal crash = 0.30s for Battles 1-3).
+function MusicManager:playAlternating(keys, onDownbeat)
     self.sequence = keys
     self.seqIndex = 1
     self.loopSequence = true
     self.onSequenceFinish = nil
     self.queuedTransition = nil
     self.finalLoopState = nil
+    self.pendingDownbeat = nil
     self.mode = 'normal'
     self.countdownLabel = nil
     self:startClip(keys[1], false)
+
+    if onDownbeat then
+        local off = self:getDownbeatOffset(keys[1])
+        if off <= 0.005 then
+            onDownbeat()
+        else
+            self.pendingDownbeat = {
+                targetTime = off,
+                callback = onDownbeat
+            }
+        end
+    end
 end
 
 -- Arms a callback to fire at the exact end of the current clip (hidden sync wait)
@@ -183,6 +202,7 @@ end
 function MusicManager:startSlowdown(duration, onComplete)
     self.countdownLabel = nil
     self.onGoCallback = nil
+    self.pendingDownbeat = nil
 
     if not self.currentSource or not self.currentSource:isPlaying() then
         self.mode = 'stopped'
@@ -495,9 +515,23 @@ function MusicManager:update(dt)
         return
     end
 
-    -- Normal mode: advance cleanly the moment the current clip finishes playing
-    if self.mode == 'normal' and not self.currentSource:isLooping() then
-        if not self.currentSource:isPlaying() then
+    -- Normal mode: fire any pending battle-start downbeat callback at exact targetTime,
+    -- and advance cleanly the moment the current clip finishes playing
+    if self.mode == 'normal' then
+        if self.pendingDownbeat then
+            local pos = self.currentSource:tell() or 0
+            local srcEnded = (not self.currentSource:isPlaying())
+            if srcEnded or pos >= self.pendingDownbeat.targetTime then
+                local cb = self.pendingDownbeat.callback
+                self.pendingDownbeat = nil
+                if gLogger then
+                    gLogger:log('MUSIC', string.format('downbeat reached on %s @ %.3fs', tostring(self.currentKey), pos))
+                end
+                if cb then cb() end
+            end
+        end
+
+        if not self.currentSource:isLooping() and not self.currentSource:isPlaying() then
             self:advanceNextClip()
         end
     end
