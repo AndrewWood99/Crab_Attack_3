@@ -136,7 +136,14 @@ do
     if rampedCount <= normalCount then
         error(string.format('FAIL [bottom ramp]: expected ramped (%d) > normal (%d)', rampedCount, normalCount))
     end
-    print(string.format('PASS 2: Bottom shooter splitters ramp up (%d -> %d in 15s) & split left/right along bottom edge',
+    -- Verify 75% player speed and that even full bottom-edge clipping cannot sneak under the floor sweep
+    assertNear(BOSS_ORANGE_SHOT_SPEED, PLAYER_SPEED * 0.75, 0.01, 'splitter moves at 75% of player speed')
+    assertNear(BOSS_ORANGE_SPLIT_SPEED, PLAYER_SPEED * 0.75, 0.01, 'floor sweep moves at 75% of player speed')
+    local maxBottomPlayerY = (VIRTUAL_HEIGHT - 64 + 64 * PLAYER_EDGE_CLIP) + PLAYER_HITBOX_OFFSET_Y
+    local bottomCamper = makeMockPlayer(480, maxBottomPlayerY)
+    local sweepShot = EnemyProjectile(480, VIRTUAL_HEIGHT * BOSS_ORANGE_SPLIT_Y_RATIO, BOSS_ORANGE_SPLIT_SPEED, 0, 'orange_rhombus')
+    assertEq(sweepShot:collidesPlayer(bottomCamper), true, 'player at absolute bottom clip MUST be hit by floor sweep')
+    print(string.format('PASS 2: Bottom shooter splitters ramp up (%d -> %d in 15s), move at 75%% player speed, & catch bottom campers',
         normalCount, rampedCount))
 end
 

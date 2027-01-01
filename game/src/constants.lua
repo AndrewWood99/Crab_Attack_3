@@ -8,7 +8,7 @@
 ]]
 
 -- build version shown in F1 debug overlay (bumped on every pushed update)
-BUILD_VERSION = '0.7.5'
+BUILD_VERSION = '0.7.6'
 
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960
@@ -63,11 +63,11 @@ BOSS_HIT_FLASH_DURATION = 0.06  -- Metal Slug 3 translucent orange hit-flash (se
 BOSS_FIRE_RATE_SMOOTH = 0.5     -- gentle smoothing speed for fire-rate ramp when parts disable
 
 -- boss attack tuning (Stage 7: Bottom Shooter, Right Claw, Left Claw)
-BOSS_BOTTOM_FIRE_INTERVAL = 2.15  -- base seconds between bottom shooter splitting rhombuses (ramps up as parts disable)
-BOSS_ORANGE_SHOT_SPEED = 205      -- slow downward speed for the large splitting rhombus (virtual px/s)
-BOSS_ORANGE_SPLIT_SPEED = 275     -- horizontal speed of the two split rhombuses sweeping the bottom edge
-BOSS_ORANGE_SPLIT_Y_RATIO = 0.91  -- vertical fraction of VIRTUAL_HEIGHT where the rhombus shakes & splits
-BOSS_ORANGE_SPLIT_SHAKE_TIME = 0.38 -- shake telegraph duration right before exploding into two horizontal shots
+BOSS_BOTTOM_FIRE_INTERVAL = 2.15       -- base seconds between bottom shooter splitting rhombuses (ramps up as parts disable)
+BOSS_ORANGE_SHOT_SPEED = PLAYER_SPEED * 0.75  -- 75% of player speed (virtual px/s)
+BOSS_ORANGE_SPLIT_SPEED = PLAYER_SPEED * 0.75 -- 75% of player speed sweeping along bottom edge
+BOSS_ORANGE_SPLIT_Y_RATIO = 0.96       -- low enough to cover even full bottom-edge ship clipping (no sneaking under)
+BOSS_ORANGE_SPLIT_SHAKE_TIME = 0.38    -- shake telegraph duration right before exploding into two horizontal shots
 BOSS_ICE_SPIKE_SPEED = 370        -- light-blue ice burst spike speed (virtual px/s)
 BOSS_ICE_SWIPE_SPIKE_SPEED = 285  -- slightly slower ice swipe shard speed (virtual px/s)
 BOSS_CLAW_BASE_COOLDOWN = 2.35    -- base cooldown between a claw's attacks (scaled by difficulty & disabled-part ramp)
