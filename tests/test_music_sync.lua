@@ -196,4 +196,41 @@ for _, case in ipairs({
     print(string.format('PASS 4 (%s): spin-up -> GO! on %s @ %.3fs (Beat 2)', case.name, goTrack, goPos))
 end
 
+-- Test 5: Regression for Battle 2 freeze — pausing while a queued transition (e.g. to battle2_pt4)
+-- is armed must STILL fire GO! cleanly on Beat 2 of battle2_pt4 (never leave PlayState frozen!)
+do
+    activeMocks = {}
+    local mm = MusicManager()
+    mm:playAlternating({ 'battle2_pt2', 'battle2_pt3' })
+    local pt4Started = false
+    mm:queueTransition(function()
+        pt4Started = true
+        mm:playLoop('battle2_pt4')
+    end)
+
+    -- Pause (slowdown) while transition is queued, then resume
+    mm:startSlowdown(0.1)
+    for _ = 1, 20 do step(mm, DT) end
+    assertEq(pt4Started, false, 'queued pt4 transition must not fire while paused/stopped')
+
+    local goFired, goTrack, goPos = false, nil, nil
+    mm:startTailSpinup(CONTINUE_SPINUP_DURATION, function()
+        goFired = true
+        goTrack = mm:getCurrentTrack()
+        goPos = mm:getTime()
+    end)
+
+    for _ = 1, 300 do
+        step(mm, DT)
+        if goFired then break end
+    end
+
+    assertEq(pt4Started, true, 'queued pt4 transition fired on clip boundary')
+    assertEq(goFired, true, 'GO! still fired after queued transition (no freeze!)')
+    assertEq(goTrack, 'battle2_pt4', 'GO! fired on battle2_pt4')
+    assertEq(mm.mode, 'normal', 'MusicManager returned to normal mode')
+    assertNear(goPos, 0.30, 0.025, 'GO! lands on Beat 2 (0.30s) of battle2_pt4')
+    print(string.format('PASS 5: Pause w/ queued pt4 transition -> GO! on %s @ %.3fs (no freeze!)', goTrack, goPos))
+end
+
 print('ALL MUSIC SYNC REGRESSION TESTS PASSED!')

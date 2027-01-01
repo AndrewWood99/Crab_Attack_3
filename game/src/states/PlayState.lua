@@ -136,6 +136,25 @@ function PlayState:rebuildGameOverMenu()
     })
 end
 
+-- Holds gameplay for the 1-beat pickup of a battle track so gameplay kicks off
+-- dead-on the Beat 2 cymbal crash (for Battles 1, 2, and 3)
+function PlayState:beginBattleOnDownbeat(tracks)
+    gMusic:playAlternating(tracks)
+    local downbeatOff = gMusic:getDownbeatOffset(tracks[1])
+    if downbeatOff > 0.005 then
+        self.phase = 'battle_intro_beat'
+        self.battleIntroTarget = downbeatOff
+    else
+        self.phase = 'playing'
+    end
+    if gLogger then
+        gLogger:log('STAGE', string.format(
+            'beginBattleOnDownbeat %s (phase=%s, target=%.2fs)',
+            tracks[1], self.phase, downbeatOff
+        ))
+    end
+end
+
 function PlayState:startBattleStage(battleNum)
     self.boss:setBattleStage(battleNum)
     self.shieldDropsThisStage = 0
@@ -144,12 +163,15 @@ function PlayState:startBattleStage(battleNum)
     self.dialogue:clear()
     self.timeline = nil
 
+    if gLogger then
+        gLogger:log('STAGE', 'startBattleStage ' .. tostring(battleNum))
+    end
+
     if battleNum == 1 then
-        -- Stage 3: First Crab Battle (pt1 <-> pt2 alternating loop)
-        self.phase = 'playing'
-        gMusic:playAlternating({ 'battle1_pt1', 'battle1_pt2' })
+        -- Stage 3: First Crab Battle (pt1 <-> pt2 alternating loop; gameplay starts on Beat 2)
+        self:beginBattleOnDownbeat({ 'battle1_pt1', 'battle1_pt2' })
     elseif battleNum == 2 then
-        -- Stage 5: Second Crab Battle (pt0 brief cutscene -> pt2 <-> pt3 -> pt4)
+        -- Stage 5: Second Crab Battle (pt0 brief cutscene -> pt2 <-> pt3 on Beat 2 -> pt4)
         self.phase = 'cutscene'
         self.timeline = Timeline({
             { beat = 2,  speaker = 'Crab',   text = 'Still flying? Let\'s see how you handle my full arsenal!', duration = 3.6 },
@@ -158,25 +180,30 @@ function PlayState:startBattleStage(battleNum)
         gMusic:playOnce('battle2_pt0', function()
             self.timeline = nil
             self.dialogue:clear()
-            self.phase = 'playing'
-            gMusic:playAlternating({ 'battle2_pt2', 'battle2_pt3' })
+            self:beginBattleOnDownbeat({ 'battle2_pt2', 'battle2_pt3' })
         end)
     elseif battleNum == 3 then
-        -- Stage 7: Third Crab Battle (pt1 <-> pt2 alternating loop)
-        self.phase = 'playing'
-        gMusic:playAlternating({ 'battle3_pt1', 'battle3_pt2' })
+        -- Stage 7: Third Crab Battle (pt1 <-> pt2 alternating loop; gameplay starts on Beat 2)
+        self:beginBattleOnDownbeat({ 'battle3_pt1', 'battle3_pt2' })
     end
 end
 
 function PlayState:beginPause()
     -- remember whether we paused from gameplay or a cutscene (keep previous phase if re-pausing mid-resume)
     if self.phase ~= 'resuming_pause' then
-        self.prePausePhase = self.phase
+        self.prePausePhase = (self.phase == 'battle_intro_beat') and 'playing' or self.phase
         self.pausedTrackPos = gMusic:getTime()
     end
     self.paused = true
     self.inVolumeMenu = false
     self.goBannerTimer = 0 -- clear any lingering GO! banner immediately
+    if gLogger then
+        gLogger:log('PAUSE', string.format(
+            'beginPause (from=%s, track=%s, pos=%.2fs, queued=%s)',
+            tostring(self.prePausePhase), gMusic:getCurrentTrack(),
+            self.pausedTrackPos or 0, tostring(gMusic:hasQueuedTransition())
+        ))
+    end
     gMusic:startSlowdown(DEATH_SLOWDOWN_DURATION)
 end
 
@@ -188,15 +215,20 @@ function PlayState:beginPauseResume()
     self.resumeTimer = 0
 
     local resumePhase = self.prePausePhase or 'playing'
+    if gLogger then
+        gLogger:log('PAUSE', 'beginPauseResume -> ' .. tostring(resumePhase))
+    end
     if resumePhase == 'cutscene' then
         gMusic:startCutsceneResume(self.pausedTrackPos or 0, CONTINUE_SPINUP_DURATION, function()
             self.goBannerTimer = self.beatDuration
             self.phase = 'cutscene'
+            if gLogger then gLogger:log('PAUSE', 'resumed cutscene on GO!') end
         end)
     else
         gMusic:startTailSpinup(CONTINUE_SPINUP_DURATION, function()
             self.goBannerTimer = self.beatDuration
             self.phase = 'playing'
+            if gLogger then gLogger:log('PAUSE', 'resumed playing on GO!') end
         end)
     end
 end
@@ -442,13 +474,24 @@ function PlayState:update(dt)
         return
     end
 
-    if (self.phase == 'playing' or self.phase == 'cutscene' or self.phase == 'resuming_pause')
+    if (self.phase == 'playing' or self.phase == 'cutscene' or self.phase == 'resuming_pause' or self.phase == 'battle_intro_beat')
         and (love.keyboard.wasPressed('escape') or love.keyboard.wasPressed('p')) then
         self:beginPause()
         return
     end
 
-    if self.phase == 'dying' then
+    if self.phase == 'battle_intro_beat' then
+        self.background:update(dt)
+        self.boss:update(dt)
+        local target = self.battleIntroTarget or 0
+        if gMusic:getTime() >= target or gMusic:getDuration() <= 0 then
+            self.phase = 'playing'
+            if gLogger then
+                gLogger:log('STAGE', string.format('battle gameplay started on Beat 2 (%.3fs)', gMusic:getTime()))
+            end
+        end
+        return
+    elseif self.phase == 'dying' then
         self:updateDying(dt)
         return
     elseif self.phase == 'continuing' then

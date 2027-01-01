@@ -116,6 +116,9 @@ function MusicManager:startClip(key, looping)
     src:stop()
     src:play()
     self.lastPos = 0
+    if gLogger then
+        gLogger:log('MUSIC', string.format('startClip %s (loop=%s)', tostring(key), tostring(looping == true)))
+    end
 end
 
 function MusicManager:playLoop(key)
@@ -425,15 +428,34 @@ function MusicManager:update(dt)
             local downbeatOff = self.spinupNextDownbeatOffset or 0
             if not self.spinupAdvancedToNext then
                 if not self.currentSource:isPlaying() then
-                    -- tail clip finished; start next clip immediately on Beat 1
+                    -- tail clip finished; start next clip immediately on Beat 1.
+                    -- Save countdown state in case a queued transition calls playLoop/playAlternating
+                    -- (which would otherwise overwrite self.mode to 'normal' and drop onGoCallback!).
+                    local savedOnGo = self.onGoCallback
+                    local savedTargetPos = self.spinupTargetPos
                     self.spinupAdvancedToNext = true
                     self:advanceNextClip()
-                    if downbeatOff <= 0.005 then
+                    local nextDownbeatOff = self:getDownbeatOffset(self.currentKey)
+                    if gLogger then
+                        gLogger:log('MUSIC', string.format(
+                            'countdown advanced -> %s (downbeatOff=%.2fs)',
+                            tostring(self.currentKey), nextDownbeatOff
+                        ))
+                    end
+                    if nextDownbeatOff <= 0.005 then
+                        self.onGoCallback = savedOnGo
+                        self.spinupTargetPos = savedTargetPos
                         done = true
                         remaining = 0
                     else
+                        -- keep countdown active through Beat 1 pickup until Beat 2 cymbal crash
+                        self.mode = 'countdown'
+                        self.onGoCallback = savedOnGo
+                        self.spinupTargetPos = savedTargetPos
+                        self.spinupNextDownbeatOffset = nextDownbeatOff
+                        self.spinupAdvancedToNext = true
                         local nextPos = self.currentSource and (self.currentSource:tell() or 0) or 0
-                        remaining = math.max(0.001, (downbeatOff - nextPos) + RESUME_SYNC_OFFSET)
+                        remaining = math.max(0.001, (nextDownbeatOff - nextPos) + RESUME_SYNC_OFFSET)
                     end
                 else
                     remaining = math.max(0.001, (dur - pos) + downbeatOff + RESUME_SYNC_OFFSET)

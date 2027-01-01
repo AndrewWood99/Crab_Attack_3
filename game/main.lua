@@ -86,6 +86,9 @@ function love.load()
     ]])
     gDamageShader = okDmg and dmgShader or nil
 
+    -- development event log (written to LOVE save directory: crab_attack_3/debug.log)
+    gLogger = Logger()
+
     -- music manager handling all 8 stages, seamless loops, transitions, and beat sync
     gMusic = MusicManager()
 
