@@ -8,7 +8,7 @@
 ]]
 
 -- build version shown in F1 debug overlay (bumped on every pushed update)
-BUILD_VERSION = '0.6.4'
+BUILD_VERSION = '0.6.5'
 
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960

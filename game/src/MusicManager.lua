@@ -22,12 +22,12 @@ local TRACK_DEFS = {
     battle1_pt2    = { file = 'music/battle1_pt2.mp3',    mode = 'static', downbeatBeat = 2 },
     missile_swarm  = { file = 'music/missile_swarm.mp3',  mode = 'stream', downbeatBeat = 1 },
     battle2_pt0    = { file = 'music/battle2_pt0.mp3',    mode = 'static', downbeatBeat = 1 },
-    battle2_pt2    = { file = 'music/battle2_pt2.mp3',    mode = 'static', downbeatBeat = 1 },
-    battle2_pt3    = { file = 'music/battle2_pt3.mp3',    mode = 'static', downbeatBeat = 1 },
-    battle2_pt4    = { file = 'music/battle2_pt4.mp3',    mode = 'static', downbeatBeat = 1 },
+    battle2_pt2    = { file = 'music/battle2_pt2.mp3',    mode = 'static', downbeatBeat = 2 },
+    battle2_pt3    = { file = 'music/battle2_pt3.mp3',    mode = 'static', downbeatBeat = 2 },
+    battle2_pt4    = { file = 'music/battle2_pt4.mp3',    mode = 'static', downbeatBeat = 2 },
     recovery_chase = { file = 'music/recovery_chase.mp3', mode = 'stream', downbeatBeat = 1 },
-    battle3_pt1    = { file = 'music/battle3_pt1.mp3',    mode = 'static', downbeatBeat = 1 },
-    battle3_pt2    = { file = 'music/battle3_pt2.mp3',    mode = 'static', downbeatBeat = 1 },
+    battle3_pt1    = { file = 'music/battle3_pt1.mp3',    mode = 'static', downbeatBeat = 2 },
+    battle3_pt2    = { file = 'music/battle3_pt2.mp3',    mode = 'static', downbeatBeat = 2 },
     final_blow     = { file = 'music/final_blow.mp3',     mode = 'stream', downbeatBeat = 1 }
 }
 

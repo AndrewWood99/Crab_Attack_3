@@ -167,11 +167,14 @@ do
     print(string.format('PASS 3: Immediate unpause -> 3-2-1 -> GO! on %s @ %.3fs (Beat 2)', goTrack, goPos))
 end
 
--- Test 4: Beat-1 downbeat track (Battle 2) lands GO! right at 0.00s of battle2_pt3
-do
+-- Test 4: Battle 2 & Battle 3 tracks also land GO! right on Beat 2 cymbal crash (0.30s)
+for _, case in ipairs({
+    { name = 'Battle 2', seq = { 'battle2_pt2', 'battle2_pt3' }, expectTrack = 'battle2_pt3' },
+    { name = 'Battle 3', seq = { 'battle3_pt1', 'battle3_pt2' }, expectTrack = 'battle3_pt2' }
+}) do
     activeMocks = {}
     local mm = MusicManager()
-    mm:playAlternating({ 'battle2_pt2', 'battle2_pt3' })
+    mm:playAlternating(case.seq)
     mm:startSlowdown(0.1)
     for _ = 1, 20 do step(mm, DT) end
 
@@ -187,10 +190,10 @@ do
         if goFired then break end
     end
 
-    assertEq(goFired, true, 'Battle 2 GO! fired')
-    assertEq(goTrack, 'battle2_pt3', 'Battle 2 advanced to battle2_pt3')
-    assertNear(goPos, 0.00, 0.025, 'Battle 2 GO! lands on Beat 1 (0.00s)')
-    print(string.format('PASS 4: Battle 2 spin-up -> GO! on %s @ %.3fs (Beat 1)', goTrack, goPos))
+    assertEq(goFired, true, case.name .. ' GO! fired')
+    assertEq(goTrack, case.expectTrack, case.name .. ' advanced to ' .. case.expectTrack)
+    assertNear(goPos, 0.30, 0.025, case.name .. ' GO! lands on Beat 2 (0.30s)')
+    print(string.format('PASS 4 (%s): spin-up -> GO! on %s @ %.3fs (Beat 2)', case.name, goTrack, goPos))
 end
 
 print('ALL MUSIC SYNC REGRESSION TESTS PASSED!')
