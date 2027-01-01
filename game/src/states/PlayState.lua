@@ -40,6 +40,8 @@ function PlayState:enter(params)
 
     self.shots = {}
     self.fireTimer = 0
+    -- Free Play starts with shooting off (toggleable via Spacebar for attack playtesting)
+    self.autoFireEnabled = (self.difficulty ~= 'Free Play')
     self.sparks = {}
 
     -- progression & pickup tracking
@@ -567,13 +569,20 @@ function PlayState:update(dt)
 
     self.player:update(dt)
 
-    -- Always-on auto-fire straight ahead (1..5 streams)
-    self.fireTimer = self.fireTimer + dt
-    while self.fireTimer >= PLAYER_FIRE_INTERVAL do
-        self.fireTimer = self.fireTimer - PLAYER_FIRE_INTERVAL
-        local newShots = self.player:createShots()
-        for _, s in ipairs(newShots) do
-            table.insert(self.shots, s)
+    -- Free Play dev convenience: Spacebar toggles auto-fire on/off so boss attacks can be observed cleanly
+    if self.difficulty == 'Free Play' and love.keyboard.wasPressed('space') then
+        self.autoFireEnabled = not self.autoFireEnabled
+    end
+
+    -- Always-on auto-fire straight ahead (1..5 streams; toggleable in Free Play)
+    if self.autoFireEnabled then
+        self.fireTimer = self.fireTimer + dt
+        while self.fireTimer >= PLAYER_FIRE_INTERVAL do
+            self.fireTimer = self.fireTimer - PLAYER_FIRE_INTERVAL
+            local newShots = self.player:createShots()
+            for _, s in ipairs(newShots) do
+                table.insert(self.shots, s)
+            end
         end
     end
 

@@ -8,7 +8,7 @@
 ]]
 
 -- build version shown in F1 debug overlay (bumped on every pushed update)
-BUILD_VERSION = '0.7.1'
+BUILD_VERSION = '0.7.2'
 
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960
@@ -142,7 +142,7 @@ DIFFICULTY_CONFIG = {
         continueWithShield = true,
         permanentShield = false,
         maxShieldDropsPerStage = 999,
-        crabHpMult = 1.0,
+        crabHpMult = 2.0,
         crabAttackRateMult = 0.75
     },
     ['Standard'] = {
@@ -153,7 +153,7 @@ DIFFICULTY_CONFIG = {
         continueWithShield = true,
         permanentShield = false,
         maxShieldDropsPerStage = 999,
-        crabHpMult = 1.0,
+        crabHpMult = 2.0,
         crabAttackRateMult = 1.0
     },
     ['Hard'] = {
@@ -164,7 +164,7 @@ DIFFICULTY_CONFIG = {
         continueWithShield = false,
         permanentShield = false,
         maxShieldDropsPerStage = 1,
-        crabHpMult = 1.35,
+        crabHpMult = 2.7,
         crabAttackRateMult = 1.3
     },
     ['Veteran'] = {
@@ -175,7 +175,7 @@ DIFFICULTY_CONFIG = {
         continueWithShield = false,
         permanentShield = false,
         maxShieldDropsPerStage = 0,
-        crabHpMult = 1.35,
+        crabHpMult = 2.7,
         crabAttackRateMult = 1.75
     }
 }

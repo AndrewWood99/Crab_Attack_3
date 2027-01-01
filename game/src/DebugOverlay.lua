@@ -96,13 +96,17 @@ function DebugOverlay:render(playState)
         cueLines = '\n--- Tapped Cues ---\n' .. table.concat(self.tappedCues, '\n')
     end
 
+    local fireInfo = (playState.difficulty == 'Free Play')
+        and ('  |  Fire [Space]: ' .. (playState.autoFireEnabled and 'ON' or 'off'))
+        or ''
+
     love.graphics.print(
         string.format(
             'DEBUG [F1]  |  v%s  |  FPS: %d  |  %s\n' ..
             'Track: %s (%.2fs / Beat %d)\n' ..
             'Battle: %d (1/2/3)  |  Parts: %d/%d (tot %d)\n' ..
             'HP: %d/%d  |  Lives: %d  |  Shield: %s (B)\n' ..
-            'Shot Lvl: %d/%d  |  Rate: %.2fx  |  Queued: %s\n' ..
+            'Shot Lvl: %d/%d%s  |  Rate: %.2fx  |  Queued: %s\n' ..
             'Attacks: R=%s  L=%s  Proj=%d\n' ..
             'Keys: H=hit  T=dialogue  C=tap cue  [/]=sync (%+.2f)\n' ..
             'Phase: %s%s',
@@ -119,6 +123,7 @@ function DebugOverlay:render(playState)
             playState.player.hasShield and 'ON' or 'off',
             playState.player.shotLevel,
             playState:getTargetShotLevel(),
+            fireInfo,
             playState.boss.fireRateMultiplier,
             gMusic:hasQueuedTransition() and 'YES' or 'no',
             rState, lState, projCount,
