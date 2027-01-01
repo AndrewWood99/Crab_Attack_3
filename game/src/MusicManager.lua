@@ -67,6 +67,7 @@ function MusicManager:init()
 
     self.spinupTimer = 0
     self.spinupDuration = CONTINUE_SPINUP_DURATION
+    self.spinupStartPitch = DEATH_MIN_PITCH
     self.spinupTargetPos = nil -- nil = loop tail boundary; number = cutscene resume position
     self.countdownLabel = nil
     self.onGoCallback = nil
@@ -198,15 +199,21 @@ end
 
 -- Spins up from the tail of the current looping clip so 100% speed hits just before
 -- 3 beats remain ('3' -> '2' -> '1'), and fires onGo right on the next clip's downbeat!
+-- If called immediately while still slowing down, resumes smoothly from currentPitch.
 function MusicManager:startTailSpinup(duration, onGo)
     if not self.currentKey or not self.currentSource then
         if onGo then onGo() end
         return
     end
 
+    local fromPitch = (self.mode == 'slowdown' and self.currentSource:isPlaying())
+        and self.currentPitch or DEATH_MIN_PITCH
+    local pitchSpan = math.max(0.15, (1.0 - fromPitch) / (1.0 - DEATH_MIN_PITCH))
+
     self.mode = 'spinup'
     self.spinupTimer = 0
-    self.spinupDuration = duration or CONTINUE_SPINUP_DURATION
+    self.spinupStartPitch = fromPitch
+    self.spinupDuration = (duration or CONTINUE_SPINUP_DURATION) * pitchSpan
     self.spinupTargetPos = nil
     self.countdownLabel = nil
     self.onGoCallback = onGo
@@ -214,13 +221,14 @@ function MusicManager:startTailSpinup(duration, onGo)
     local src = self.currentSource
     local dur = self:getDuration()
     local beatDur = self.beatDuration
-    local spinupAudioAdvance = self.spinupDuration * ((DEATH_MIN_PITCH + 1.0) / 2)
+    -- exact audio advance during linear ramp from fromPitch -> 1.0
+    local spinupAudioAdvance = self.spinupDuration * ((fromPitch + 1.0) / 2)
     local startPos = (dur - 3.5 * beatDur - spinupAudioAdvance) % dur
 
     src:setLooping(false)
     src:stop()
-    self.currentPitch = DEATH_MIN_PITCH
-    src:setPitch(DEATH_MIN_PITCH)
+    self.currentPitch = fromPitch
+    src:setPitch(fromPitch)
     src:setVolume(self.volume)
     src:play()
     src:seek(startPos)
@@ -234,27 +242,30 @@ function MusicManager:startCutsceneResume(savedPos, duration, onGo)
         return
     end
 
+    local fromPitch = (self.mode == 'slowdown' and self.currentSource:isPlaying())
+        and self.currentPitch or DEATH_MIN_PITCH
+    local pitchSpan = math.max(0.15, (1.0 - fromPitch) / (1.0 - DEATH_MIN_PITCH))
+
     self.mode = 'spinup'
     self.spinupTimer = 0
-    self.spinupDuration = duration or CONTINUE_SPINUP_DURATION
+    self.spinupStartPitch = fromPitch
+    self.spinupDuration = (duration or CONTINUE_SPINUP_DURATION) * pitchSpan
     self.spinupTargetPos = math.max(0, savedPos or 0)
     self.countdownLabel = nil
     self.onGoCallback = onGo
 
     local src = self.currentSource
     local beatDur = self.beatDuration
-    local spinupAudioAdvance = self.spinupDuration * ((DEATH_MIN_PITCH + 1.0) / 2)
-    -- back up before savedPos if room allows; clamp at 0 if near the start of a cutscene
+    local spinupAudioAdvance = self.spinupDuration * ((fromPitch + 1.0) / 2)
     local startPos = math.max(0, self.spinupTargetPos - 3.0 * beatDur - spinupAudioAdvance)
-    -- ensure targetPos is at least 3 beats + spinup ahead of startPos if near 0
     if self.spinupTargetPos < startPos + spinupAudioAdvance + 3.0 * beatDur then
         self.spinupTargetPos = startPos + spinupAudioAdvance + 3.0 * beatDur
     end
 
     src:setLooping(false)
     src:stop()
-    self.currentPitch = DEATH_MIN_PITCH
-    src:setPitch(DEATH_MIN_PITCH)
+    self.currentPitch = fromPitch
+    src:setPitch(fromPitch)
     src:setVolume(self.volume)
     src:play()
     src:seek(startPos)
@@ -359,10 +370,10 @@ function MusicManager:update(dt)
 
     if self.mode == 'spinup' then
         self.spinupTimer = self.spinupTimer + dt
-        local t = math.min(1, self.spinupTimer / self.spinupDuration)
-        self.currentPitch = DEATH_MIN_PITCH + (1.0 - DEATH_MIN_PITCH) * t
+        local t = math.min(1, self.spinupTimer / math.max(0.01, self.spinupDuration))
+        self.currentPitch = self.spinupStartPitch + (1.0 - self.spinupStartPitch) * t
         self.currentSource:setPitch(self.currentPitch)
-        local volMult = math.min(1, t / 0.25)
+        local volMult = (self.spinupStartPitch > DEATH_MIN_PITCH + 0.05) and 1.0 or math.min(1, t / 0.25)
         self.currentSource:setVolume(self.volume * volMult)
         self.lastPos = self.currentSource:tell() or self.lastPos
 
