@@ -8,7 +8,7 @@
 ]]
 
 -- build version shown in F1 debug overlay (bumped on every pushed update)
-BUILD_VERSION = '0.7.2'
+BUILD_VERSION = '0.7.3'
 
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960
@@ -57,7 +57,7 @@ RESUME_SYNC_OFFSET = 0.0        -- optional audio-visual sync nudge in seconds (
 BOSS_NATIVE_WIDTH = 773
 BOSS_NATIVE_HEIGHT = 602
 BOSS_WIDTH_RATIO = 0.58         -- boss rendered width as fraction of VIRTUAL_WIDTH
-BOSS_SIDE_OVERHANG_RATIO = 0.12 -- side overhang as fraction of VIRTUAL_WIDTH
+BOSS_SIDE_OVERHANG_RATIO = 0.09 -- side overhang as fraction of VIRTUAL_WIDTH (reduced 25% from 0.12)
 BOSS_SWAY_SPEED = 115           -- virtual pixels per second
 BOSS_HIT_FLASH_DURATION = 0.06  -- Metal Slug 3 translucent orange hit-flash (seconds)
 BOSS_FIRE_RATE_SMOOTH = 0.5     -- gentle smoothing speed for fire-rate ramp when parts disable

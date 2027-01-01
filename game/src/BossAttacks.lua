@@ -132,6 +132,19 @@ function BossAttacks:getPlayerTarget(player)
     return VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT * 0.82
 end
 
+-- Returns true if the player is on the given side ('left' or 'right') of the crab's
+-- horizontal center (with a small center overlap so dead-center positioning can be swiped).
+function BossAttacks:isPlayerOnSide(side, player)
+    local px = self:getPlayerTarget(player)
+    local bossCenterX = self.boss.x + self.boss.width * 0.5
+    local centerOverlap = 32
+    if side == 'right' then
+        return px >= bossCenterX - centerOverlap
+    else
+        return px <= bossCenterX + centerOverlap
+    end
+end
+
 function BossAttacks:spawnProjectile(x, y, angle, speed, kind)
     local vx = math.cos(angle) * speed
     local vy = math.sin(angle) * speed
@@ -253,19 +266,22 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
 
         r.cooldown = r.cooldown - dt
         if r.cooldown <= 0 then
-            local canSwipe = self:canStartSwipe(self.left)
+            local canSwipe = self:canStartSwipe(self.left) and self:isPlayerOnSide('right', player)
             if claw.state == 'active' then
-                -- Alternate laser and swipe when possible; pick laser if left claw is swiping
-                if r.lastKind == 'swipe' or not canSwipe then
-                    self:startRightLaser()
-                else
+                -- Swipe only when the player is actually on the right side (never swipe at nothing);
+                -- otherwise fire the palm-aimed laser to threaten across the arena!
+                if canSwipe and r.lastKind ~= 'swipe' then
                     self:startRightSwipe(true)
+                elseif canSwipe and math.random() < 0.45 then
+                    self:startRightSwipe(true)
+                else
+                    self:startRightLaser()
                 end
             elseif canSwipe then
-                -- Disabled claw (Battles 1 & 2): simplified swipe only, claw stays closed
+                -- Disabled claw (Battles 1 & 2): simplified swipe only when player is on right side
                 self:startRightSwipe(false)
             else
-                r.cooldown = 0.2
+                r.cooldown = 0.25
             end
         end
         return
@@ -285,7 +301,7 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
             r.timer = 0
         end
     elseif r.state == 'swipe_telegraph' then
-        -- Clear wind-up pause holding pulled-back coiled pose so player has time to react
+        -- Clear wind-up pause holding coiled pose so player has time to react
         local dur = BOSS_SWIPE_TELEGRAPH_TIME
         local tension = math.sin(r.timer * 34) * 3.0
         r.offX = 105 + tension
@@ -307,8 +323,8 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
             r.rot = lerp(-0.52, 0.10, k)
         else
             local k = (t - 0.5) / 0.5
-            r.offX = lerp(70, -245, k)
-            r.offY = lerp(315, 290, k)
+            r.offX = lerp(70, -235, k)
+            r.offY = lerp(315, 335, k)
             r.rot = lerp(0.10, 0.70, k)
         end
         r.openAmt = (r.withOpenClaw and claw.state == 'active') and 1 or 0
@@ -452,12 +468,24 @@ function BossAttacks:applyLeftPose(jitterX, jitterY)
     self:aimArmAtClaw(arm, claw, LEFT_ARM_BASE_ANGLE, LEFT_CLAW_WRIST_X, LEFT_CLAW_WRIST_Y)
 end
 
-function BossAttacks:spawnLeftSwipeSpikes(waveIndex)
+-- Breaks all 5 ice spikes off the Left Claw at once right as the swipe begins to
+-- decelerate at the end of its extension, flinging them forward along the swing's inertia vector.
+function BossAttacks:spawnLeftSwipeInertiaSpikes(swingAngle)
     local claw = self.boss.parts.left_claw
     local cx, cy = claw:getCenter(self.boss.x, self.boss.y, self.boss.scale)
-    local baseAngle = 0.28 * math.pi + (waveIndex - 1) * 0.16 * math.pi
-    self:spawnProjectile(cx, cy, baseAngle - 0.14, BOSS_ICE_SPIKE_SPEED, 'ice_spike')
-    self:spawnProjectile(cx, cy, baseAngle + 0.14, BOSS_ICE_SPIKE_SPEED * 0.92, 'ice_spike')
+    local offsets = { -0.28, -0.14, 0.0, 0.14, 0.28 }
+    local speeds  = {  0.92,  1.02, 1.12, 1.02, 0.92 }
+
+    for i = 1, #offsets do
+        local a = swingAngle + offsets[i]
+        -- Spawn slightly offset along the claw's outer rim so the break-off looks crisp
+        local sx = cx + math.cos(a) * (24 * self.boss.scale)
+        local sy = cy + math.sin(a) * (24 * self.boss.scale)
+        self:spawnProjectile(sx, sy, a, BOSS_ICE_SPIKE_SPEED * speeds[i], 'ice_spike')
+    end
+
+    -- Subtle crisp icy snap ring at the break-off point
+    table.insert(self.burstRings, { x = cx, y = cy, radius = 14, alpha = 0.65 })
 end
 
 function BossAttacks:spawnLeftIceBurst()
@@ -476,7 +504,7 @@ function BossAttacks:spawnLeftIceBurst()
     table.insert(self.burstRings, { x = cx, y = cy, radius = 16, alpha = 0.95 })
 end
 
-function BossAttacks:updateLeftClaw(dt, allowNewAttacks)
+function BossAttacks:updateLeftClaw(dt, allowNewAttacks, player)
     local claw = self.boss.parts.left_claw
     local l = self.left
 
@@ -500,18 +528,22 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks)
 
         l.cooldown = l.cooldown - dt
         if l.cooldown <= 0 then
-            local canSwipe = self:canStartSwipe(self.right)
+            local canSwipe = self:canStartSwipe(self.right) and self:isPlayerOnSide('left', player)
             if claw.state == 'active' then
-                if l.lastKind == 'swipe' or not canSwipe then
-                    self:startLeftBurst()
-                else
+                -- Swipe only when the player is actually on the left side (never swipe at nothing);
+                -- otherwise trigger Ice Burst to cover the playfield!
+                if canSwipe and l.lastKind ~= 'swipe' then
                     self:startLeftSwipe(true)
+                elseif canSwipe and math.random() < 0.45 then
+                    self:startLeftSwipe(true)
+                else
+                    self:startLeftBurst()
                 end
             elseif canSwipe then
-                -- Disabled claw (Battles 1 & 2): simplified swipe only, no ice spikes
+                -- Disabled claw (Battles 1 & 2): simplified swipe only when player is on left side
                 self:startLeftSwipe(false)
             else
-                l.cooldown = 0.2
+                l.cooldown = 0.25
             end
         end
         return
@@ -548,6 +580,8 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks)
         local dur = BOSS_SWIPE_STRIKE_TIME
         local rawT = clamp(l.timer / dur, 0, 1)
         local t = smoothstep(rawT)
+        local prevOffX, prevOffY = l.offX, l.offY
+
         if t < 0.5 then
             local k = t / 0.5
             l.offX = lerp(-105, -70, k)
@@ -555,20 +589,31 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks)
             l.rot = lerp(0.52, -0.10, k)
         else
             local k = (t - 0.5) / 0.5
-            l.offX = lerp(-70, 245, k)
-            l.offY = lerp(315, 290, k)
+            l.offX = lerp(-70, 235, k)
+            l.offY = lerp(315, 335, k)
             l.rot = lerp(-0.10, -0.70, k)
         end
 
         self:applyLeftPose(0, 0)
 
-        -- Fling ice spikes off at 3 points along the sweep (active claw only)
+        -- Ice stays attached to the claw through acceleration, then breaks off all at once
+        -- right as the swipe begins to decelerate near full extension (rawT >= 0.65),
+        -- flying forward along the claw's actual swing inertia vector!
         if l.withIce and claw.state == 'active' then
-            l.iceGrowth = math.max(0, 1 - rawT)
-            local thresholds = { 0.22, 0.52, 0.80 }
-            while l.swipeSpikesFired < #thresholds and rawT >= thresholds[l.swipeSpikesFired + 1] do
-                l.swipeSpikesFired = l.swipeSpikesFired + 1
-                self:spawnLeftSwipeSpikes(l.swipeSpikesFired)
+            if l.swipeSpikesFired == 0 then
+                l.iceGrowth = 1.0
+                if rawT >= 0.65 then
+                    l.swipeSpikesFired = 1
+                    l.iceGrowth = 0
+                    local velX = l.offX - prevOffX
+                    local velY = l.offY - prevOffY
+                    -- Forward inertia tangent along the swing (slight downward arc into lower playfield)
+                    local swingAngle = (math.abs(velX) + math.abs(velY) > 0.01)
+                        and math.atan2(velY, velX) or 0.08
+                    self:spawnLeftSwipeInertiaSpikes(swingAngle)
+                end
+            else
+                l.iceGrowth = 0
             end
         else
             l.iceGrowth = 0
@@ -651,7 +696,7 @@ function BossAttacks:update(dt, allowNewAttacks, player)
 
     self:updateBottomShooter(dt, allowNewAttacks, player)
     self:updateRightClaw(dt, allowNewAttacks, player)
-    self:updateLeftClaw(dt, allowNewAttacks)
+    self:updateLeftClaw(dt, allowNewAttacks, player)
 
     -- Update in-flight dodge-only projectiles
     for i = #self.projectiles, 1, -1 do

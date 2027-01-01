@@ -272,4 +272,72 @@ do
     print('PASS 6: Swipe telegraph pause, open right claw (swipe + laser), and shoulder-anchored collinear arm verified')
 end
 
-print('ALL 6 BOSS ATTACK REGRESSION TESTS PASSED!')
+-- Test 7: Intelligent swipe targeting — claws NEVER swipe at empty air on the opposite side;
+-- they DO swipe when the player is on their side of the crab
+do
+    -- 7a. Player parked far LEFT (x = 90): Right Claw must NEVER swipe; Left Claw DOES swipe
+    local boss = Boss(DIFFICULTY_CONFIG['Standard'])
+    local leftPlayer = makeMockPlayer(90, 600)
+    local leftSwiped, rightSwiped = false, false
+    for _ = 1, 1200 do -- 20s
+        boss:update(DT, false, true, leftPlayer) -- keep boss centered so player stays cleanly on left
+        if boss.attacks:isSwiping(boss.attacks.left) then leftSwiped = true end
+        if boss.attacks:isSwiping(boss.attacks.right) then rightSwiped = true end
+    end
+    assertEq(leftSwiped, true, 'Left Claw swiped when player was on left side')
+    assertEq(rightSwiped, false, 'Right Claw must NOT swipe when player is far on the left side')
+
+    -- 7b. Player parked far RIGHT (x = 870): Left Claw must NEVER swipe; Right Claw DOES swipe
+    boss:resetAttacks()
+    local rightPlayer = makeMockPlayer(870, 600)
+    leftSwiped, rightSwiped = false, false
+    for _ = 1, 1200 do
+        boss:update(DT, false, true, rightPlayer)
+        if boss.attacks:isSwiping(boss.attacks.left) then leftSwiped = true end
+        if boss.attacks:isSwiping(boss.attacks.right) then rightSwiped = true end
+    end
+    assertEq(rightSwiped, true, 'Right Claw swiped when player was on right side')
+    assertEq(leftSwiped, false, 'Left Claw must NOT swipe when player is far on the right side')
+    print('PASS 7: Intelligent player-side swipe targeting verified (never swipes at empty side)')
+end
+
+-- Test 8: Left Claw ice swipe keeps ice spikes attached through acceleration, then breaks all 5
+-- off at once on deceleration (rawT >= 0.65) flying forward along the swing inertia (vx > 0)
+do
+    local boss = Boss(DIFFICULTY_CONFIG['Standard'])
+    local player = makeMockPlayer(200, 600)
+    boss.attacks:startLeftSwipe(true)
+
+    local brokeOffEarly = false
+    local brokeOffAtDecel = false
+    local spikeCountOnBreak = 0
+    local allForward = true
+
+    for _ = 1, 200 do
+        boss:update(DT, false, false, player)
+        local l = boss.attacks.left
+        if l.state == 'swipe_strike' then
+            local rawT = l.timer / BOSS_SWIPE_STRIKE_TIME
+            if rawT < 0.60 and #boss.attacks.projectiles > 0 then
+                brokeOffEarly = true
+            end
+            if rawT >= 0.65 and not brokeOffAtDecel and #boss.attacks.projectiles > 0 then
+                brokeOffAtDecel = true
+                spikeCountOnBreak = #boss.attacks.projectiles
+                assertEq(l.iceGrowth, 0, 'attached ice crystals disappear on break-off')
+                for _, p in ipairs(boss.attacks.projectiles) do
+                    if p.vx <= 0 then allForward = false end
+                end
+            end
+        end
+        if l.state == 'idle' then break end
+    end
+
+    assertEq(brokeOffEarly, false, 'ice spikes stayed attached during early acceleration')
+    assertEq(brokeOffAtDecel, true, 'ice spikes broke off at deceleration point (rawT >= 0.65)')
+    assertEq(spikeCountOnBreak, 5, 'all 5 ice spikes detached together on inertia snap')
+    assertEq(allForward, true, 'broken-off ice spikes flew forward (+X) along swing inertia')
+    print('PASS 8: Left Claw ice swipe inertia break-off verified (attached until decel, all 5 fly forward)')
+end
+
+print('ALL 8 BOSS ATTACK REGRESSION TESTS PASSED!')
