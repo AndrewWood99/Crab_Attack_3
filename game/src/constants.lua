@@ -8,7 +8,7 @@
 ]]
 
 -- build version shown in F1 debug overlay (bumped on every pushed update)
-BUILD_VERSION = '0.7.3'
+BUILD_VERSION = '0.7.4'
 
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960
@@ -65,7 +65,8 @@ BOSS_FIRE_RATE_SMOOTH = 0.5     -- gentle smoothing speed for fire-rate ramp whe
 -- boss attack tuning (Stage 7: Bottom Shooter, Right Claw, Left Claw)
 BOSS_BOTTOM_FIRE_INTERVAL = 1.70  -- base seconds between bottom shooter orange rhombuses (independent of disabled parts)
 BOSS_ORANGE_SHOT_SPEED = 240      -- slow, readable orange rhombus speed (virtual px/s)
-BOSS_ICE_SPIKE_SPEED = 370        -- light-blue ice spike speed (virtual px/s)
+BOSS_ICE_SPIKE_SPEED = 370        -- light-blue ice burst spike speed (virtual px/s)
+BOSS_ICE_SWIPE_SPIKE_SPEED = 285  -- slightly slower ice swipe shard speed (virtual px/s)
 BOSS_CLAW_BASE_COOLDOWN = 2.35    -- base cooldown between a claw's attacks (scaled by difficulty & disabled-part ramp)
 BOSS_SWIPE_BREATHER = 0.40        -- minimum gap after one claw finishes swiping before the other claw can swipe
 

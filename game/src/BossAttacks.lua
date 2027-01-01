@@ -89,7 +89,8 @@ function BossAttacks:reset()
         startRot = 0,
         iceGrowth = 0,
         swipeSpikesFired = 0,
-        burstCount = 9
+        burstCount = 9,
+        attachedSpikes = {}
     }
 end
 
@@ -435,6 +436,63 @@ end
 -- Left Claw: Ice Swipe (flinging spikes when active) & Shaking Ice Burst
 -- =========================================================================
 
+local function randRange(lo, hi)
+    return lo + math.random() * (hi - lo)
+end
+
+-- Generates organic, non-uniform ice crystal descriptors anchored on the Left Claw.
+-- Both rendering and projectile launch read this exact same list so crystals break off
+-- from the exact spot where they grew on the claw (never a sterile geometric fan/circle).
+function BossAttacks:generateLeftIceSpikes(kind)
+    local spikes = {}
+    if kind == 'swipe' then
+        local count = 5
+        -- Wide organic spread across the leading/sweeping edge of the Left Claw,
+        -- aligned so at deceleration (claw.rotation ~ -0.35) crystals face straight along swingAngle!
+        local halfSpread = 0.52
+        for i = 0, count - 1 do
+            local frac = (count > 1) and (i / (count - 1)) or 0.5
+            local spreadOffset = lerp(-halfSpread, halfSpread, frac) + randRange(-0.09, 0.09)
+            table.insert(spikes, {
+                spreadOffset = spreadOffset,
+                localAngle = 0.36 + spreadOffset,
+                baseDist = randRange(24, 42),
+                sideOffset = randRange(-10, 10),
+                speedMult = randRange(0.84, 1.12)
+            })
+        end
+    else
+        local count = self.left.burstCount or 9
+        local startAngle = 0.08 * math.pi
+        local endAngle = 0.92 * math.pi
+        for i = 0, count - 1 do
+            local frac = (count > 1) and (i / (count - 1)) or 0.5
+            local angle = lerp(startAngle, endAngle, frac) + randRange(-0.09, 0.09)
+            table.insert(spikes, {
+                spreadOffset = 0,
+                localAngle = angle,
+                baseDist = randRange(20, 44),
+                sideOffset = randRange(-12, 12),
+                speedMult = randRange(0.82, 1.12)
+            })
+        end
+    end
+    return spikes
+end
+
+function BossAttacks:getAttachedIceWorldPose(spike, claw, growth)
+    local scale = self.boss.scale
+    local cx, cy = claw:getCenter(self.boss.x, self.boss.y, scale)
+    local worldAngle = spike.localAngle + claw.rotation
+    local dist = spike.baseDist * scale
+    local halfLen = 22 * growth
+    local perpX = -math.sin(worldAngle) * (spike.sideOffset * scale)
+    local perpY =  math.cos(worldAngle) * (spike.sideOffset * scale)
+    local wx = cx + math.cos(worldAngle) * (dist + halfLen) + perpX
+    local wy = cy + math.sin(worldAngle) * (dist + halfLen) + perpY
+    return wx, wy, worldAngle
+end
+
 function BossAttacks:startLeftSwipe(withIce)
     local l = self.left
     l.state = 'swipe_windup'
@@ -443,6 +501,7 @@ function BossAttacks:startLeftSwipe(withIce)
     l.withIce = withIce
     l.iceGrowth = 0
     l.swipeSpikesFired = 0
+    l.attachedSpikes = withIce and self:generateLeftIceSpikes('swipe') or {}
 end
 
 function BossAttacks:startLeftBurst()
@@ -453,6 +512,7 @@ function BossAttacks:startLeftBurst()
     l.withIce = true
     l.iceGrowth = 0
     l.burstCount = self:getBurstSpikeCount()
+    l.attachedSpikes = self:generateLeftIceSpikes('burst')
 end
 
 function BossAttacks:applyLeftPose(jitterX, jitterY)
@@ -468,37 +528,31 @@ function BossAttacks:applyLeftPose(jitterX, jitterY)
     self:aimArmAtClaw(arm, claw, LEFT_ARM_BASE_ANGLE, LEFT_CLAW_WRIST_X, LEFT_CLAW_WRIST_Y)
 end
 
--- Breaks all 5 ice spikes off the Left Claw at once right as the swipe begins to
--- decelerate at the end of its extension, flinging them forward along the swing's inertia vector.
+-- Breaks all attached swipe ice spikes off the Left Claw at once right as the swipe begins to
+-- decelerate at the end of its extension, launching each shard from its exact crystal position
+-- along the swing's widened inertia fan.
 function BossAttacks:spawnLeftSwipeInertiaSpikes(swingAngle)
     local claw = self.boss.parts.left_claw
     local cx, cy = claw:getCenter(self.boss.x, self.boss.y, self.boss.scale)
-    local offsets = { -0.28, -0.14, 0.0, 0.14, 0.28 }
-    local speeds  = {  0.92,  1.02, 1.12, 1.02, 0.92 }
+    local spikes = self.left.attachedSpikes or {}
 
-    for i = 1, #offsets do
-        local a = swingAngle + offsets[i]
-        -- Spawn slightly offset along the claw's outer rim so the break-off looks crisp
-        local sx = cx + math.cos(a) * (24 * self.boss.scale)
-        local sy = cy + math.sin(a) * (24 * self.boss.scale)
-        self:spawnProjectile(sx, sy, a, BOSS_ICE_SPIKE_SPEED * speeds[i], 'ice_spike')
+    for _, spike in ipairs(spikes) do
+        local wx, wy = self:getAttachedIceWorldPose(spike, claw, 1.0)
+        local launchAngle = swingAngle + spike.spreadOffset
+        self:spawnProjectile(wx, wy, launchAngle, BOSS_ICE_SWIPE_SPIKE_SPEED * spike.speedMult, 'ice_spike')
     end
 
-    -- Subtle crisp icy snap ring at the break-off point
     table.insert(self.burstRings, { x = cx, y = cy, radius = 14, alpha = 0.65 })
 end
 
 function BossAttacks:spawnLeftIceBurst()
     local claw = self.boss.parts.left_claw
     local cx, cy = claw:getCenter(self.boss.x, self.boss.y, self.boss.scale)
-    local count = self.left.burstCount or 9
-    local startAngle = 0.08 * math.pi
-    local endAngle = 0.92 * math.pi
+    local spikes = self.left.attachedSpikes or {}
 
-    for i = 0, count - 1 do
-        local frac = (count > 1) and (i / (count - 1)) or 0.5
-        local angle = lerp(startAngle, endAngle, frac)
-        self:spawnProjectile(cx, cy, angle, BOSS_ICE_SPIKE_SPEED * 0.92, 'ice_spike')
+    for _, spike in ipairs(spikes) do
+        local wx, wy, worldAngle = self:getAttachedIceWorldPose(spike, claw, 1.0)
+        self:spawnProjectile(wx, wy, worldAngle, BOSS_ICE_SPIKE_SPEED * 0.92 * spike.speedMult, 'ice_spike')
     end
 
     table.insert(self.burstRings, { x = cx, y = cy, radius = 16, alpha = 0.95 })
@@ -788,28 +842,19 @@ function BossAttacks:render()
         end
     end
 
-    -- 2. Left claw growing ice crystal spikes (active ice swipe windup/telegraph & ice burst charge)
-    if self.left.iceGrowth > 0.05 then
+    -- 2. Left claw growing ice crystal spikes (drawn at the exact organic positions they launch from)
+    if self.left.iceGrowth > 0.05 and self.left.attachedSpikes then
         local claw = self.boss.parts.left_claw
         local g = self.left.iceGrowth
-        local cx, cy = claw:getCenter(self.boss.x, self.boss.y, scale)
-        local count = (self.left.state == 'burst_charge') and (self.left.burstCount or 9) or 5
-        local startA = (self.left.state == 'burst_charge') and (0.08 * math.pi) or (0.35 * math.pi)
-        local endA = (self.left.state == 'burst_charge') and (0.92 * math.pi) or (1.10 * math.pi)
+        local halfLen = 22 * g
+        local halfWid = 6 * g
+        local verts = { halfLen, 0, 0, halfWid, -halfLen, 0, 0, -halfWid }
 
-        for i = 0, count - 1 do
-            local frac = (count > 1) and (i / (count - 1)) or 0.5
-            local a = lerp(startA, endA, frac) + claw.rotation
-            local baseDist = 32 * scale
-            local sx = cx + math.cos(a) * baseDist
-            local sy = cy + math.sin(a) * baseDist
-            local halfLen = 22 * g
-            local halfWid = 6 * g
-
+        for _, spike in ipairs(self.left.attachedSpikes) do
+            local wx, wy, worldAngle = self:getAttachedIceWorldPose(spike, claw, g)
             love.graphics.push()
-            love.graphics.translate(sx + math.cos(a) * halfLen, sy + math.sin(a) * halfLen)
-            love.graphics.rotate(a)
-            local verts = { halfLen, 0, 0, halfWid, -halfLen, 0, 0, -halfWid }
+            love.graphics.translate(wx, wy)
+            love.graphics.rotate(worldAngle)
             love.graphics.setColor(0.58, 0.88, 1.0, 0.92)
             love.graphics.polygon('fill', verts)
             love.graphics.setColor(0.92, 0.99, 1.0, 1.0)
