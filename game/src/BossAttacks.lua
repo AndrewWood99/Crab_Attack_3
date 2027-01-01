@@ -15,8 +15,13 @@
       - Orange rhombuses & ice spikes are dodge-only (player shots pass over).
       - Right claw rotates to aim its laser; the beam originates at the palm bore
         (664, 471) and is locked to the claw's rotation vector as the crab sways.
+      - Right claw opens its 3 mechanical claw prongs during active swipes AND
+        during laser aim/arm/fire (ready for RightHandOpen.png asset swap).
+      - Connecting arm stays anchored at the shoulder and rotates collinearly to
+        aim straight at the claw wrist; telescopic extension continues straight
+        out the end of the arm sprite with zero extra joint bend.
       - Disabled claws (Battles 1 & 2) lose laser / ice burst, but still swipe
-        without claw extension or ice spikes. Destroyed claws (Battle 3) stop.
+        without claw open/extension or ice spikes. Destroyed claws (Battle 3) stop.
       - When allowNewAttacks == false (dying / game_over / continuing), active
         attacks finish cleanly without initiating any new attacks.
 ]]
@@ -33,7 +38,7 @@ function BossAttacks:init(boss)
     self.attackRateMult = (boss.diffConfig and boss.diffConfig.crabAttackRateMult) or 1.0
     self.laser = LaserBeam()
     self.projectiles = {}
-    self.burstRings = {} -- brief icy burst flash rings
+    self.burstRings = {}
     self:reset()
 end
 
@@ -41,6 +46,10 @@ function BossAttacks:reset()
     self.laser:clear()
     self.projectiles = {}
     self.burstRings = {}
+
+    if self.boss.parts and self.boss.parts.right_claw then
+        self.boss.parts.right_claw:setOpen(false)
+    end
 
     -- Independent Bottom Center Shooter timer & subtle recoil
     self.bottomTimer = 1.0 / self.attackRateMult
@@ -54,15 +63,15 @@ function BossAttacks:reset()
         state = 'idle',
         timer = 0,
         cooldown = 1.6 / self.attackRateMult,
-        lastKind = 'swipe', -- start with laser or swipe cleanly
-        withExtension = false,
+        lastKind = 'swipe',
+        withOpenClaw = false,
         offX = 0,
         offY = 0,
         rot = 0,
         startOffX = 0,
         startOffY = 0,
         startRot = 0,
-        extensionAmt = 0
+        openAmt = 0
     }
 
     -- Left claw attack state ('idle', 'swipe_*', 'burst_*')
@@ -85,11 +94,12 @@ function BossAttacks:reset()
 end
 
 -- =========================================================================
--- State Helpers
+-- State & Geometry Helpers
 -- =========================================================================
 
 function BossAttacks:isSwiping(clawState)
     return clawState.state == 'swipe_windup'
+        or clawState.state == 'swipe_telegraph'
         or clawState.state == 'swipe_strike'
         or clawState.state == 'swipe_hold'
         or clawState.state == 'swipe_recover'
@@ -128,6 +138,18 @@ function BossAttacks:spawnProjectile(x, y, angle, speed, kind)
     table.insert(self.projectiles, EnemyProjectile(x, y, vx, vy, kind))
 end
 
+-- Anchors the connecting arm at the crab's shoulder and rotates the existing arm sprite
+-- straight toward the claw's wrist socket so any telescopic extension is 100% collinear.
+function BossAttacks:aimArmAtClaw(arm, claw, armBaseAngle, wristLocalX, wristLocalY)
+    if not arm or not claw then return end
+    -- Shoulder stays anchored to body hover (never drifts off the shoulder!)
+    arm.offsetX = 0
+    local sx, sy = arm:localToWorld(arm.pivotX, arm.pivotY, self.boss.x, self.boss.y, self.boss.scale)
+    local wx, wy = claw:localToWorld(wristLocalX, wristLocalY, self.boss.x, self.boss.y, self.boss.scale)
+    local aimAngle = math.atan2(wy - sy, wx - sx)
+    arm.rotation = aimAngle - armBaseAngle
+end
+
 -- =========================================================================
 -- Bottom Center Shooter (Independent Pace)
 -- =========================================================================
@@ -158,7 +180,7 @@ function BossAttacks:updateBottomShooter(dt, allowNewAttacks, player)
 end
 
 -- =========================================================================
--- Right Claw: Swipe (with extension when active) & Palm-Aimed Blue Laser
+-- Right Claw: Swipe (with open claw when active) & Palm-Aimed Blue Laser
 -- =========================================================================
 
 function BossAttacks:getRightClawBoreWorld()
@@ -166,13 +188,13 @@ function BossAttacks:getRightClawBoreWorld()
     return claw:localToWorld(RIGHT_CLAW_BORE_X, RIGHT_CLAW_BORE_Y, self.boss.x, self.boss.y, self.boss.scale)
 end
 
-function BossAttacks:startRightSwipe(withExtension)
+function BossAttacks:startRightSwipe(withOpenClaw)
     local r = self.right
     r.state = 'swipe_windup'
     r.timer = 0
     r.lastKind = 'swipe'
-    r.withExtension = withExtension
-    r.extensionAmt = 0
+    r.withOpenClaw = withOpenClaw
+    r.openAmt = 0
 end
 
 function BossAttacks:startRightLaser()
@@ -180,8 +202,8 @@ function BossAttacks:startRightLaser()
     r.state = 'laser_aim'
     r.timer = 0
     r.lastKind = 'laser'
-    r.withExtension = false
-    r.extensionAmt = 0
+    r.withOpenClaw = true
+    r.openAmt = 1
     self.laser:setState('aiming')
 end
 
@@ -189,18 +211,17 @@ function BossAttacks:applyRightPose()
     local r = self.right
     local claw = self.boss.parts.right_claw
     local arm = self.boss.parts.right_arm
-    if r.state == 'idle' then return end
+    if r.state == 'idle' then
+        claw:setOpen(false)
+        return
+    end
 
-    -- Override idle hover on right claw & drive connecting upper arm naturally
     claw.offsetX = r.offX
     claw.offsetY = r.offY
     claw.rotation = r.rot
+    claw:setOpen(r.openAmt > 0.25 and claw.state == 'active')
 
-    if arm then
-        arm.offsetX = r.offX * 0.35
-        arm.offsetY = r.offY * 0.38
-        arm.rotation = clamp(r.rot * 0.45 - r.offY * 0.0008, -0.55, 0.55)
-    end
+    self:aimArmAtClaw(arm, claw, RIGHT_ARM_BASE_ANGLE, RIGHT_CLAW_WRIST_X, RIGHT_CLAW_WRIST_Y)
 end
 
 function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
@@ -210,7 +231,8 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
     -- Destroyed in Battle 3: cancel immediately
     if not claw or claw.state == 'destroyed' then
         r.state = 'idle'
-        r.offX, r.offY, r.rot, r.extensionAmt = 0, 0, 0, 0
+        r.offX, r.offY, r.rot, r.openAmt = 0, 0, 0, 0
+        if claw then claw:setOpen(false) end
         self.laser:clear()
         return
     end
@@ -220,28 +242,29 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
         self.laser:clear()
         r.state = 'laser_recover'
         r.timer = 0
+        r.openAmt = 0
         r.startOffX, r.startOffY, r.startRot = r.offX, r.offY, r.rot
     end
 
     if r.state == 'idle' then
-        r.extensionAmt = 0
+        r.openAmt = 0
+        claw:setOpen(false)
         if not allowNewAttacks then return end
 
         r.cooldown = r.cooldown - dt
         if r.cooldown <= 0 then
             local canSwipe = self:canStartSwipe(self.left)
             if claw.state == 'active' then
-                -- Alternate laser and swipe when possible; pick laser if left claw is currently swiping
+                -- Alternate laser and swipe when possible; pick laser if left claw is swiping
                 if r.lastKind == 'swipe' or not canSwipe then
                     self:startRightLaser()
                 else
                     self:startRightSwipe(true)
                 end
             elseif canSwipe then
-                -- Disabled claw (Battles 1 & 2): simplified swipe only, no claw extension
+                -- Disabled claw (Battles 1 & 2): simplified swipe only, claw stays closed
                 self:startRightSwipe(false)
             else
-                -- Wait briefly for left claw to finish swiping
                 r.cooldown = 0.2
             end
         end
@@ -251,21 +274,32 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
     r.timer = r.timer + dt
 
     if r.state == 'swipe_windup' then
-        local dur = 0.58
+        local dur = BOSS_SWIPE_WINDUP_TIME
         local t = smoothstep(r.timer / dur)
         r.offX = lerp(0, 105, t)
         r.offY = lerp(0, -120, t)
         r.rot = lerp(0, -0.52, t)
-        r.extensionAmt = (r.withExtension and claw.state == 'active') and t or 0
+        r.openAmt = (r.withOpenClaw and claw.state == 'active') and t or 0
+        if r.timer >= dur then
+            r.state = 'swipe_telegraph'
+            r.timer = 0
+        end
+    elseif r.state == 'swipe_telegraph' then
+        -- Clear wind-up pause holding pulled-back coiled pose so player has time to react
+        local dur = BOSS_SWIPE_TELEGRAPH_TIME
+        local tension = math.sin(r.timer * 34) * 3.0
+        r.offX = 105 + tension
+        r.offY = -120 - math.abs(tension) * 0.5
+        r.rot = -0.52
+        r.openAmt = (r.withOpenClaw and claw.state == 'active') and 1 or 0
         if r.timer >= dur then
             r.state = 'swipe_strike'
             r.timer = 0
         end
     elseif r.state == 'swipe_strike' then
-        local dur = 0.40
-        local rawT = clamp(r.timer / dur, 0, 1)
-        -- Fast sweeping arc down the right side and inward across right half of playfield
-        local t = 1 - (1 - rawT) * (1 - rawT)
+        local dur = BOSS_SWIPE_STRIKE_TIME
+        local t = smoothstep(r.timer / dur)
+        -- Slower, weighty sweeping arc across the right half of the playfield
         if t < 0.5 then
             local k = t / 0.5
             r.offX = lerp(105, 70, k)
@@ -277,29 +311,29 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
             r.offY = lerp(315, 290, k)
             r.rot = lerp(0.10, 0.70, k)
         end
-        r.extensionAmt = (r.withExtension and claw.state == 'active') and 1 or 0
+        r.openAmt = (r.withOpenClaw and claw.state == 'active') and 1 or 0
         if r.timer >= dur then
             r.state = 'swipe_hold'
             r.timer = 0
         end
     elseif r.state == 'swipe_hold' then
-        local dur = 0.12
-        r.extensionAmt = (r.withExtension and claw.state == 'active') and 1 or 0
+        local dur = BOSS_SWIPE_HOLD_TIME
+        r.openAmt = (r.withOpenClaw and claw.state == 'active') and 1 or 0
         if r.timer >= dur then
             r.state = 'swipe_recover'
             r.timer = 0
             r.startOffX, r.startOffY, r.startRot = r.offX, r.offY, r.rot
         end
     elseif r.state == 'swipe_recover' then
-        local dur = 0.55
+        local dur = BOSS_SWIPE_RECOVER_TIME
         local t = smoothstep(r.timer / dur)
         r.offX = lerp(r.startOffX, 0, t)
         r.offY = lerp(r.startOffY, 0, t)
         r.rot = lerp(r.startRot, 0, t)
-        r.extensionAmt = (r.withExtension and claw.state == 'active') and (1 - t) or 0
+        r.openAmt = (r.withOpenClaw and claw.state == 'active') and (1 - t) or 0
         if r.timer >= dur then
             r.state = 'idle'
-            r.offX, r.offY, r.rot, r.extensionAmt = 0, 0, 0, 0
+            r.offX, r.offY, r.rot, r.openAmt = 0, 0, 0, 0
             r.cooldown = self:getClawCooldown()
             self.swipeBreatherTimer = BOSS_SWIPE_BREATHER
         end
@@ -307,7 +341,7 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
         local t = smoothstep(r.timer / 0.25)
         r.offX = lerp(0, 14, t)
         r.offY = lerp(0, -28, t)
-        -- Apply current pose first so bore position reflects claw's current rotation
+        r.openAmt = t -- claw opens up as it aims/charges the palm laser
         self:applyRightPose()
 
         local bx, by = self:getRightClawBoreWorld()
@@ -319,7 +353,6 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
 
         self:applyRightPose()
         bx, by = self:getRightClawBoreWorld()
-        -- Beam vector is strictly locked to the right claw's angle
         local beamAngle = RIGHT_CLAW_BASE_ANGLE + claw.rotation
         self.laser:updateAnchor(bx, by, beamAngle, dt)
 
@@ -330,7 +363,8 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
         end
         return
     elseif r.state == 'laser_arm' then
-        -- Claw angle LOCKED; keep beam anchored to palm bore as crab sways
+        -- Claw stays open with angle LOCKED; beam stays anchored to palm bore as crab sways
+        r.openAmt = 1
         self:applyRightPose()
         local bx, by = self:getRightClawBoreWorld()
         local beamAngle = RIGHT_CLAW_BASE_ANGLE + claw.rotation
@@ -344,7 +378,8 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
         end
         return
     elseif r.state == 'laser_fire' then
-        -- Subtle recoil tremor while sustaining the solid blue beam along the locked claw vector
+        -- Claw stays open with subtle recoil tremor while firing solid blue beam
+        r.openAmt = 1
         local jitter = math.sin(r.timer * 70) * 3.5
         local beamAngle = RIGHT_CLAW_BASE_ANGLE + r.rot
         local savedX, savedY = r.offX, r.offY
@@ -369,9 +404,10 @@ function BossAttacks:updateRightClaw(dt, allowNewAttacks, player)
         r.offX = lerp(r.startOffX, 0, t)
         r.offY = lerp(r.startOffY, 0, t)
         r.rot = lerp(r.startRot, 0, t)
+        r.openAmt = 1 - t
         if r.timer >= dur then
             r.state = 'idle'
-            r.offX, r.offY, r.rot = 0, 0, 0
+            r.offX, r.offY, r.rot, r.openAmt = 0, 0, 0, 0
             r.cooldown = self:getClawCooldown()
         end
     end
@@ -413,17 +449,12 @@ function BossAttacks:applyLeftPose(jitterX, jitterY)
     claw.offsetY = l.offY + (jitterY or 0)
     claw.rotation = l.rot
 
-    if arm then
-        arm.offsetX = l.offX * 0.35 + (jitterX or 0) * 0.5
-        arm.offsetY = l.offY * 0.38 + (jitterY or 0) * 0.5
-        arm.rotation = clamp(l.rot * 0.45 + l.offY * 0.0008, -0.55, 0.55)
-    end
+    self:aimArmAtClaw(arm, claw, LEFT_ARM_BASE_ANGLE, LEFT_CLAW_WRIST_X, LEFT_CLAW_WRIST_Y)
 end
 
 function BossAttacks:spawnLeftSwipeSpikes(waveIndex)
     local claw = self.boss.parts.left_claw
     local cx, cy = claw:getCenter(self.boss.x, self.boss.y, self.boss.scale)
-    -- Fling 2 light-blue ice spikes outward/downward along the sweep arc
     local baseAngle = 0.28 * math.pi + (waveIndex - 1) * 0.16 * math.pi
     self:spawnProjectile(cx, cy, baseAngle - 0.14, BOSS_ICE_SPIKE_SPEED, 'ice_spike')
     self:spawnProjectile(cx, cy, baseAngle + 0.14, BOSS_ICE_SPIKE_SPEED * 0.92, 'ice_spike')
@@ -490,21 +521,33 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks)
     local jitterX, jitterY = 0, 0
 
     if l.state == 'swipe_windup' then
-        local dur = 0.60
+        local dur = BOSS_SWIPE_WINDUP_TIME
         local t = smoothstep(l.timer / dur)
         l.offX = lerp(0, -105, t)
         l.offY = lerp(0, -120, t)
         l.rot = lerp(0, 0.52, t)
         l.iceGrowth = (l.withIce and claw.state == 'active') and t or 0
         if l.timer >= dur then
+            l.state = 'swipe_telegraph'
+            l.timer = 0
+        end
+    elseif l.state == 'swipe_telegraph' then
+        -- Clear wind-up pause holding coiled pose (with ice spikes fully grown when active)
+        local dur = BOSS_SWIPE_TELEGRAPH_TIME
+        local tension = math.sin(l.timer * 34) * 3.0
+        l.offX = -105 + tension
+        l.offY = -120 - math.abs(tension) * 0.5
+        l.rot = 0.52
+        l.iceGrowth = (l.withIce and claw.state == 'active') and 1 or 0
+        if l.timer >= dur then
             l.state = 'swipe_strike'
             l.timer = 0
             l.swipeSpikesFired = 0
         end
     elseif l.state == 'swipe_strike' then
-        local dur = 0.40
+        local dur = BOSS_SWIPE_STRIKE_TIME
         local rawT = clamp(l.timer / dur, 0, 1)
-        local t = 1 - (1 - rawT) * (1 - rawT)
+        local t = smoothstep(rawT)
         if t < 0.5 then
             local k = t / 0.5
             l.offX = lerp(-105, -70, k)
@@ -538,7 +581,7 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks)
         end
         return
     elseif l.state == 'swipe_hold' then
-        local dur = 0.12
+        local dur = BOSS_SWIPE_HOLD_TIME
         l.iceGrowth = 0
         if l.timer >= dur then
             l.state = 'swipe_recover'
@@ -546,7 +589,7 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks)
             l.startOffX, l.startOffY, l.startRot = l.offX, l.offY, l.rot
         end
     elseif l.state == 'swipe_recover' then
-        local dur = 0.55
+        local dur = BOSS_SWIPE_RECOVER_TIME
         local t = smoothstep(l.timer / dur)
         l.offX = lerp(l.startOffX, 0, t)
         l.offY = lerp(l.startOffY, 0, t)
@@ -564,7 +607,6 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks)
         l.offY = lerp(0, -26, smoothstep(t * 2))
         l.rot = lerp(0, -0.14, smoothstep(t * 2))
         l.iceGrowth = t
-        -- Escalating arm shake as ice crystals grow
         local amp = 4 + t * 14
         jitterX = math.sin(l.timer * 62) * amp
         jitterY = math.cos(l.timer * 49) * (amp * 0.65)
@@ -631,7 +673,7 @@ function BossAttacks:update(dt, allowNewAttacks, player)
     end
 end
 
--- Returns true if any active attack hazard (projectile, firing laser, or right-claw extension) hits player
+-- Returns true if any active attack hazard (projectile, firing laser, or placeholder open-claw hitbox) hits player
 function BossAttacks:collidesPlayer(player)
     if self.laser:collidesPlayer(player) then
         return true
@@ -643,12 +685,13 @@ function BossAttacks:collidesPlayer(player)
         end
     end
 
-    -- Active Right Claw swipe extension jaws hitbox (only during active strike/hold)
-    if self.right.extensionAmt > 0.5 and (self.right.state == 'swipe_strike' or self.right.state == 'swipe_hold') then
-        local claw = self.boss.parts.right_claw
+    -- Placeholder expanded hitbox while Right Claw is open during swipe (until RightHandOpen.png + openShapes exist)
+    local claw = self.boss.parts.right_claw
+    if claw and claw.isOpen and not claw.openShapes
+        and (self.right.state == 'swipe_strike' or self.right.state == 'swipe_hold') then
         local px, py, pr = player:getHitbox()
-        local ex, ey = claw:localToWorld(645, 560, self.boss.x, self.boss.y, self.boss.scale)
-        if circlesCollide(px, py, pr, ex, ey, 46 * self.boss.scale) then
+        local ex, ey = claw:localToWorld(648, 540, self.boss.x, self.boss.y, self.boss.scale)
+        if circlesCollide(px, py, pr, ex, ey, 44 * self.boss.scale) then
             return true
         end
     end
@@ -656,43 +699,51 @@ function BossAttacks:collidesPlayer(player)
     return false
 end
 
--- Draws placeholder claw attachments (right claw extension, left claw growing ice spikes),
--- icy burst rings, laser beam, and enemy projectiles.
+-- Draws placeholder open 3-prong mechanical claw (matte, non-glowing, until RightHandOpen.png is added),
+-- left claw growing ice spikes, icy burst rings, laser beam, and enemy projectiles.
 function BossAttacks:render()
     local scale = self.boss.scale
 
-    -- 1. Right claw energy extension jaws (active swipe only)
-    if self.right.extensionAmt > 0.05 then
-        local claw = self.boss.parts.right_claw
-        local amt = self.right.extensionAmt
-        local bx, by = claw:localToWorld(660, 500, self.boss.x, self.boss.y, scale)
-        local angle = RIGHT_CLAW_BASE_ANGLE + claw.rotation
-        love.graphics.push()
-        love.graphics.translate(bx, by)
-        love.graphics.rotate(angle)
-        local len = 64 * scale * amt
-        local spread = 24 * scale * amt
-        love.graphics.setColor(0.35, 0.82, 1.0, 0.85 * amt)
-        -- Two glowing energy pincer blades jutting forward from the open claw
-        love.graphics.polygon('fill',
-            0, -spread * 0.45,
-            len, -spread,
-            len * 0.68, -spread * 0.15
-        )
-        love.graphics.polygon('fill',
-            0, spread * 0.45,
-            len, spread,
-            len * 0.68, spread * 0.15
-        )
-        love.graphics.setColor(0.88, 0.98, 1.0, 0.95 * amt)
-        love.graphics.setLineWidth(2)
-        love.graphics.polygon('line', 0, -spread * 0.45, len, -spread, len * 0.68, -spread * 0.15)
-        love.graphics.polygon('line', 0, spread * 0.45, len, spread, len * 0.68, spread * 0.15)
-        love.graphics.setLineWidth(1)
-        love.graphics.pop()
+    -- 1. Right claw open 3-prong mechanical placeholder (used during active swipe AND laser
+    --    until Andrew swaps in RightHandOpen.png as right_claw.openImage)
+    local rClaw = self.boss.parts.right_claw
+    if rClaw and rClaw.isOpen and not rClaw.openImage and self.right.openAmt > 0.05 then
+        local amt = self.right.openAmt
+        local bx, by = self:getRightClawBoreWorld()
+        local baseA = RIGHT_CLAW_BASE_ANGLE + rClaw.rotation
+        local rimR = 36 * scale
+        local prongLen = 54 * scale * amt
+        local prongW = 11 * scale
+
+        -- 3 non-glowing matte metallic claw-machine prongs splayed around the palm bore
+        for _, offsetA in ipairs({ -0.68, 0.0, 0.68 }) do
+            local a = baseA + offsetA * (0.45 + 0.55 * amt)
+            local sx = bx + math.cos(a) * rimR
+            local sy = by + math.sin(a) * rimR
+
+            love.graphics.push()
+            love.graphics.translate(sx, sy)
+            love.graphics.rotate(a)
+            local verts = {
+                0, -prongW,
+                prongLen * 0.65, -prongW * 0.85,
+                prongLen, 0,
+                prongLen * 0.65, prongW * 0.85,
+                0, prongW
+            }
+            love.graphics.setColor(0.32, 0.36, 0.44, 0.96)
+            love.graphics.polygon('fill', verts)
+            love.graphics.setColor(0.50, 0.56, 0.64, 0.9)
+            love.graphics.polygon('fill', 4 * scale, -prongW * 0.4, prongLen * 0.72, 0, 4 * scale, prongW * 0.4)
+            love.graphics.setColor(0.14, 0.13, 0.18, 1.0)
+            love.graphics.setLineWidth(2)
+            love.graphics.polygon('line', verts)
+            love.graphics.setLineWidth(1)
+            love.graphics.pop()
+        end
     end
 
-    -- 2. Left claw growing ice crystal spikes (active ice swipe windup & ice burst charge)
+    -- 2. Left claw growing ice crystal spikes (active ice swipe windup/telegraph & ice burst charge)
     if self.left.iceGrowth > 0.05 then
         local claw = self.boss.parts.left_claw
         local g = self.left.iceGrowth

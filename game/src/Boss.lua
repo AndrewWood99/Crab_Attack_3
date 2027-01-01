@@ -432,30 +432,45 @@ function Boss:collidesPlayer(player)
     return false
 end
 
-function Boss:renderSwipeStrut(armPart, clawPart)
+-- Continuous collinear telescopic extension emerging straight out of the end of the
+-- existing RightArm.png / LeftArm.png sprite (no second joint / no extra bend).
+-- Only draws when the claw extends beyond the natural length of the arm sprite.
+-- Ready for Andrew's arm-extension sprite swap when drawn.
+function Boss:renderArmExtension(armPart, clawPart, armNaturalLen, wristLocalX, wristLocalY)
     if not armPart or not clawPart or clawPart.state == 'destroyed' then return end
-    local distOffset = math.abs(clawPart.offsetX) + math.abs(clawPart.offsetY)
-    if distOffset < 35 then return end
 
     local sx, sy = armPart:localToWorld(armPart.pivotX, armPart.pivotY, self.x, self.y, self.scale)
-    local wx, wy = clawPart:localToWorld(clawPart.pivotX, clawPart.pivotY, self.x, self.y, self.scale)
-    local angle = math.atan2(wy - sy, wx - sx)
-    local len = math.sqrt((wx - sx) * (wx - sx) + (wy - sy) * (wy - sy))
-    local segW = 26 * self.scale
+    local wx, wy = clawPart:localToWorld(wristLocalX, wristLocalY, self.x, self.y, self.scale)
+    local dx = wx - sx
+    local dy = wy - sy
+    local totalLen = math.sqrt(dx * dx + dy * dy)
+    local naturalScaledLen = armNaturalLen * self.scale
+
+    -- If claw is within natural arm reach (idle, pull-back windup, etc.), existing arm sprite covers it!
+    if totalLen <= naturalScaledLen + 4 then return end
+
+    local angle = math.atan2(dy, dx)
+    -- Overlap slightly inside the arm tube mouth so the telescopic seam looks continuous
+    local overlap = 18 * self.scale
+    local startDist = math.max(0, naturalScaledLen - overlap)
+    local extLen = totalLen - startDist
+    local ex = sx + math.cos(angle) * startDist
+    local ey = sy + math.sin(angle) * startDist
+    local tubeW = 34 * self.scale
 
     love.graphics.push()
-    love.graphics.translate(sx, sy)
+    love.graphics.translate(ex, ey)
     love.graphics.rotate(angle)
-    -- Dark steel outer hydraulic housing + inner metallic piston ridges matching V4 palette
-    love.graphics.setColor(0.20, 0.19, 0.25, 0.96)
-    love.graphics.rectangle('fill', 0, -segW * 0.5, len, segW, 6, 6)
-    love.graphics.setColor(0.42, 0.48, 0.58, 0.85)
-    love.graphics.rectangle('fill', 0, -segW * 0.22, len, segW * 0.44)
-    love.graphics.setColor(0.12, 0.11, 0.16, 1)
+    -- Matte dark-steel segmented telescopic tube matching RightArm/LeftArm palette
+    love.graphics.setColor(0.18, 0.16, 0.24, 0.98)
+    love.graphics.rectangle('fill', 0, -tubeW * 0.5, extLen, tubeW, 4, 4)
+    love.graphics.setColor(0.32, 0.34, 0.44, 0.9)
+    love.graphics.rectangle('fill', 0, -tubeW * 0.24, extLen, tubeW * 0.48)
+    love.graphics.setColor(0.10, 0.09, 0.14, 1.0)
     love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', 0, -segW * 0.5, len, segW, 6, 6)
-    for x = 22 * self.scale, len - 14 * self.scale, 22 * self.scale do
-        love.graphics.line(x, -segW * 0.5, x, segW * 0.5)
+    love.graphics.rectangle('line', 0, -tubeW * 0.5, extLen, tubeW, 4, 4)
+    for x = 22 * self.scale, extLen - 12 * self.scale, 22 * self.scale do
+        love.graphics.line(x, -tubeW * 0.5, x, tubeW * 0.5)
     end
     love.graphics.setLineWidth(1)
     love.graphics.pop()
@@ -463,9 +478,10 @@ function Boss:renderSwipeStrut(armPart, clawPart)
 end
 
 function Boss:render()
-    -- Telescoping mechanical arm struts keep swiping claws physically linked to the crab's shoulders
-    self:renderSwipeStrut(self.parts.right_arm, self.parts.right_claw)
-    self:renderSwipeStrut(self.parts.left_arm, self.parts.left_claw)
+    -- Continuous telescopic extensions draw right beneath the existing arm sprites
+    -- so they emerge straight out of the ends of RightArm.png / LeftArm.png
+    self:renderArmExtension(self.parts.right_arm, self.parts.right_claw, RIGHT_ARM_NATURAL_LEN, RIGHT_CLAW_WRIST_X, RIGHT_CLAW_WRIST_Y)
+    self:renderArmExtension(self.parts.left_arm, self.parts.left_claw, LEFT_ARM_NATURAL_LEN, LEFT_CLAW_WRIST_X, LEFT_CLAW_WRIST_Y)
 
     for _, id in ipairs(self.drawOrder) do
         local part = self.parts[id]

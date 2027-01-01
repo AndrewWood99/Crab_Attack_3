@@ -187,8 +187,8 @@ do
         if boss.attacks.left.state == 'burst_charge' or boss.attacks.left.state == 'burst_pop' then
             error('FAIL [disabled left]: disabled left claw must NOT use ice burst!')
         end
-        if boss.attacks.right.extensionAmt > 0.01 then
-            error('FAIL [disabled right]: disabled right claw swipe must NOT show extension!')
+        if boss.attacks.right.openAmt > 0.01 or boss.parts.right_claw.isOpen then
+            error('FAIL [disabled right]: disabled right claw swipe must stay closed (no open claw)!')
         end
         if boss.attacks.left.iceGrowth > 0.01 or #boss.attacks.projectiles > 0 then
             error('FAIL [disabled left]: disabled claws & bottom must NOT spawn ice spikes or shots!')
@@ -209,7 +209,7 @@ do
         assertEq(boss.attacks.right.state, 'idle', 'destroyed right claw stays idle')
         assertEq(boss.attacks.left.state, 'idle', 'destroyed left claw stays idle')
     end
-    print('PASS 4: Disabled claws keep simplified swipe only (no laser/burst/spikes/extension); destroyed claws stay idle')
+    print('PASS 4: Disabled claws keep simplified swipe only (no laser/burst/spikes/open claw); destroyed claws stay idle')
 end
 
 -- Test 5: When allowNewAttacks == false (death / game over), in-flight attack finishes and no new attacks start
@@ -229,4 +229,47 @@ do
     print('PASS 5: In-flight attacks finish cleanly while allowNewAttacks=false starts zero new attacks')
 end
 
-print('ALL 5 BOSS ATTACK REGRESSION TESTS PASSED!')
+-- Test 6: Swipe enters telegraph pause before strike, Right Claw opens on BOTH active swipe & laser,
+-- and connecting arm stays anchored at shoulder (offsetX == 0) collinear with claw wrist
+do
+    local boss = Boss(DIFFICULTY_CONFIG['Standard'])
+    local player = makeMockPlayer(480, 600)
+
+    -- 6a. Active Right Swipe: windup -> telegraph -> strike (open) -> recover -> idle (closed)
+    boss.attacks:startRightSwipe(true)
+    local sawTelegraph, openDuringStrike, armAnchored = false, false, true
+    for _ = 1, 200 do
+        boss:update(DT, true, false, player)
+        if boss.attacks.right.state == 'swipe_telegraph' then
+            sawTelegraph = true
+            assertEq(boss.parts.right_claw.isOpen, true, 'right claw open during swipe telegraph')
+        elseif boss.attacks.right.state == 'swipe_strike' then
+            if boss.parts.right_claw.isOpen then openDuringStrike = true end
+            if boss.parts.right_arm.offsetX ~= 0 then armAnchored = false end
+        end
+        if boss.attacks.right.state == 'idle' then break end
+    end
+    assertEq(sawTelegraph, true, 'swipe passed through wind-up telegraph pause')
+    assertEq(openDuringStrike, true, 'right claw was open during active swipe strike')
+    assertEq(armAnchored, true, 'right arm remained anchored at shoulder (offsetX == 0)')
+    assertEq(boss.parts.right_claw.isOpen, false, 'right claw closed after swipe finished')
+
+    -- 6b. Right Laser: claw opens during aim/arm/fire and closes on idle
+    boss.attacks:startRightLaser()
+    local openDuringArm, openDuringFire = false, false
+    for _ = 1, 220 do
+        boss:update(DT, true, false, player)
+        if boss.attacks.right.state == 'laser_arm' and boss.parts.right_claw.isOpen then
+            openDuringArm = true
+        elseif boss.attacks.right.state == 'laser_fire' and boss.parts.right_claw.isOpen then
+            openDuringFire = true
+        end
+        if boss.attacks.right.state == 'idle' then break end
+    end
+    assertEq(openDuringArm, true, 'right claw open while arming laser')
+    assertEq(openDuringFire, true, 'right claw open while firing laser')
+    assertEq(boss.parts.right_claw.isOpen, false, 'right claw closed after laser recovered')
+    print('PASS 6: Swipe telegraph pause, open right claw (swipe + laser), and shoulder-anchored collinear arm verified')
+end
+
+print('ALL 6 BOSS ATTACK REGRESSION TESTS PASSED!')

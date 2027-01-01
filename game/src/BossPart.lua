@@ -15,9 +15,12 @@ function BossPart:init(def)
     self.id = def.id
     self.name = def.name or def.id
     self.image = def.image -- nil for sub-regions of Body (silos, core)
+    self.openImage = def.openImage -- optional alternate sprite when part is open (e.g. RightHandOpen.png)
     self.pivotX = def.pivotX or 0
     self.pivotY = def.pivotY or 0
     self.shapes = def.shapes or {}
+    self.openShapes = def.openShapes -- optional expanded hitboxes when openImage is active
+    self.isOpen = false
 
     self.maxHp = def.maxHp or 0
     self.hp = self.maxHp
@@ -34,6 +37,24 @@ function BossPart:init(def)
     self.rotation = 0
 
     self.hitFlashTimer = 0
+end
+
+function BossPart:setOpen(open)
+    self.isOpen = (open == true)
+end
+
+function BossPart:getActiveShapes()
+    if self.isOpen and self.openShapes then
+        return self.openShapes
+    end
+    return self.shapes
+end
+
+function BossPart:getActiveImage()
+    if self.isOpen and self.openImage then
+        return self.openImage
+    end
+    return self.image
 end
 
 function BossPart:update(dt)
@@ -58,7 +79,7 @@ end
 function BossPart:collidesShot(shot, bossX, bossY, scale)
     if self.state == 'destroyed' then return false end
 
-    for _, s in ipairs(self.shapes) do
+    for _, s in ipairs(self:getActiveShapes()) do
         if s.kind == 'circle' then
             local wx, wy = self:localToWorld(s.x, s.y, bossX, bossY, scale)
             if circleRectCollide(wx, wy, s.r * scale, shot.x, shot.y, shot.width, shot.height) then
@@ -77,7 +98,7 @@ end
 function BossPart:collidesCircle(cx, cy, cr, bossX, bossY, scale)
     if self.state == 'destroyed' or not self.contactDamage then return false end
 
-    for _, s in ipairs(self.shapes) do
+    for _, s in ipairs(self:getActiveShapes()) do
         if s.kind == 'circle' then
             local wx, wy = self:localToWorld(s.x, s.y, bossX, bossY, scale)
             if circlesCollide(cx, cy, cr, wx, wy, s.r * scale) then
@@ -110,22 +131,24 @@ function BossPart:takeHit(damage)
 end
 
 function BossPart:getCenter(bossX, bossY, scale)
-    if #self.shapes == 0 then
+    local shapes = self:getActiveShapes()
+    if #shapes == 0 then
         return bossX + (BOSS_NATIVE_WIDTH * scale) / 2, bossY + (BOSS_NATIVE_HEIGHT * scale) / 2
     end
     local sumX, sumY = 0, 0
-    for _, s in ipairs(self.shapes) do
+    for _, s in ipairs(shapes) do
         local lx = s.kind == 'rect' and (s.x + s.w / 2) or s.x
         local ly = s.kind == 'rect' and (s.y + s.h / 2) or s.y
         local wx, wy = self:localToWorld(lx, ly, bossX, bossY, scale)
         sumX = sumX + wx
         sumY = sumY + wy
     end
-    return sumX / #self.shapes, sumY / #self.shapes
+    return sumX / #shapes, sumY / #shapes
 end
 
 function BossPart:render(bossX, bossY, scale)
-    if self.state == 'destroyed' or not self.image then
+    local img = self:getActiveImage()
+    if self.state == 'destroyed' or not img then
         return
     end
 
@@ -135,18 +158,18 @@ function BossPart:render(bossX, bossY, scale)
     if self.hitFlashTimer > 0 and gFlashShader then
         love.graphics.setShader(gFlashShader)
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(self.image, drawX, drawY, self.rotation, scale, scale, self.pivotX, self.pivotY)
+        love.graphics.draw(img, drawX, drawY, self.rotation, scale, scale, self.pivotX, self.pivotY)
         love.graphics.setShader()
     elseif self.hitFlashTimer > 0 then
         love.graphics.setColor(1, 0.58, 0.18, 1)
-        love.graphics.draw(self.image, drawX, drawY, self.rotation, scale, scale, self.pivotX, self.pivotY)
+        love.graphics.draw(img, drawX, drawY, self.rotation, scale, scale, self.pivotX, self.pivotY)
     elseif self.state == 'disabled' then
         -- transparent gray damaged filter when disabled
         love.graphics.setColor(0.46, 0.48, 0.52, 0.85)
-        love.graphics.draw(self.image, drawX, drawY, self.rotation, scale, scale, self.pivotX, self.pivotY)
+        love.graphics.draw(img, drawX, drawY, self.rotation, scale, scale, self.pivotX, self.pivotY)
     else
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(self.image, drawX, drawY, self.rotation, scale, scale, self.pivotX, self.pivotY)
+        love.graphics.draw(img, drawX, drawY, self.rotation, scale, scale, self.pivotX, self.pivotY)
     end
 
     love.graphics.setColor(1, 1, 1, 1)
@@ -192,7 +215,7 @@ function BossPart:renderDebug(bossX, bossY, scale)
     end
 
     love.graphics.setLineWidth(2)
-    for _, s in ipairs(self.shapes) do
+    for _, s in ipairs(self:getActiveShapes()) do
         if s.kind == 'circle' then
             local wx, wy = self:localToWorld(s.x, s.y, bossX, bossY, scale)
             love.graphics.circle('line', wx, wy, s.r * scale)

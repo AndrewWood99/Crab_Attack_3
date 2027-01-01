@@ -8,7 +8,7 @@
 ]]
 
 -- build version shown in F1 debug overlay (bumped on every pushed update)
-BUILD_VERSION = '0.7.0'
+BUILD_VERSION = '0.7.1'
 
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960
@@ -67,7 +67,25 @@ BOSS_BOTTOM_FIRE_INTERVAL = 1.70  -- base seconds between bottom shooter orange 
 BOSS_ORANGE_SHOT_SPEED = 240      -- slow, readable orange rhombus speed (virtual px/s)
 BOSS_ICE_SPIKE_SPEED = 370        -- light-blue ice spike speed (virtual px/s)
 BOSS_CLAW_BASE_COOLDOWN = 2.35    -- base cooldown between a claw's attacks (scaled by difficulty & disabled-part ramp)
-BOSS_SWIPE_BREATHER = 0.35        -- minimum gap after one claw finishes swiping before the other claw can swipe
+BOSS_SWIPE_BREATHER = 0.40        -- minimum gap after one claw finishes swiping before the other claw can swipe
+
+-- claw swipe phase timings (wind-up -> telegraph pause -> slower readable sweep -> hold -> recover)
+BOSS_SWIPE_WINDUP_TIME = 0.52     -- pulling arm back into coiled position
+BOSS_SWIPE_TELEGRAPH_TIME = 0.48  -- clear wind-up pause so the player has time to react
+BOSS_SWIPE_STRIKE_TIME = 0.72     -- slower, weighty sweep across that half of the playfield
+BOSS_SWIPE_HOLD_TIME = 0.14       -- brief hold at end of arc
+BOSS_SWIPE_RECOVER_TIME = 0.58    -- smooth return to default idle hover
+
+-- Connecting arm geometry in native 773x602 sprite space (for collinear telescopic extension)
+RIGHT_ARM_BASE_ANGLE = math.atan2(320 - 191, 708 - 606)
+RIGHT_ARM_NATURAL_LEN = 160
+RIGHT_CLAW_WRIST_X = 701
+RIGHT_CLAW_WRIST_Y = 326
+
+LEFT_ARM_BASE_ANGLE = math.atan2(302 - 191, 50 - 158)
+LEFT_ARM_NATURAL_LEN = 152
+LEFT_CLAW_WRIST_X = 63
+LEFT_CLAW_WRIST_Y = 328
 
 -- Right claw palm cannon geometry in native 773x602 sprite coordinates
 RIGHT_CLAW_BORE_X = 664
