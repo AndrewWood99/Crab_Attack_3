@@ -186,6 +186,8 @@ end
 
 function Boss:setBattleStage(battleNum)
     self.battleStage = battleNum
+    self.pendingFinalPart = nil
+    self.secretDamageLock = false
     local breaksOff = (battleNum == 3)
 
     local function resetTargetPart(part, active)
@@ -246,18 +248,28 @@ function Boss:recomputeFireRateTarget()
     self.targetFireRateMultiplier = 1.0 + ratio * 0.65
 end
 
-function Boss:update(dt)
-    -- consistent slow side-to-side sway with tunable edge overhang
-    self.x = self.x + self.direction * BOSS_SWAY_SPEED * dt
-    local minX = -self.overhang
-    local maxX = VIRTUAL_WIDTH - self.width + self.overhang
+function Boss:getCenterX()
+    return (VIRTUAL_WIDTH - self.width) / 2
+end
 
-    if self.x <= minX then
-        self.x = minX
-        self.direction = 1
-    elseif self.x >= maxX then
-        self.x = maxX
-        self.direction = -1
+function Boss:centerImmediately()
+    self.x = self:getCenterX()
+end
+
+function Boss:update(dt, allowSway)
+    if allowSway ~= false then
+        -- consistent slow side-to-side sway with tunable edge overhang (active battle only)
+        self.x = self.x + self.direction * BOSS_SWAY_SPEED * dt
+        local minX = -self.overhang
+        local maxX = VIRTUAL_WIDTH - self.width + self.overhang
+
+        if self.x <= minX then
+            self.x = minX
+            self.direction = 1
+        elseif self.x >= maxX then
+            self.x = maxX
+            self.direction = -1
+        end
     end
 
     -- smooth hover animation (25 Hz step, dt-driven)
@@ -300,34 +312,87 @@ function Boss:update(dt)
     end
 end
 
+function Boss:getActiveStagePartCount()
+    local ids = self:getStagePartIds()
+    local active = 0
+    for _, id in ipairs(ids) do
+        if self.parts[id].state == 'active' then
+            active = active + 1
+        end
+    end
+    return active
+end
+
+-- Called on the exact end-of-track downbeat to finish breaking/disabling a held final part
+function Boss:finishPendingFinalPart()
+    if self.pendingFinalPart then
+        local part = self.pendingFinalPart
+        self.pendingFinalPart = nil
+        part.hp = 0
+        part.state = part.breaksOffOnDisable and 'destroyed' or 'disabled'
+        part.blocksShots = false
+        self:recomputeFireRateTarget()
+        return part
+    end
+    return nil
+end
+
 --[[
     Checks a player shot against boss parts in front-to-back order.
     Returns:
       hit (bool): whether the shot stopped on a part
       damaged (bool): whether the part actually took damage (vs glancing)
       justDisabledPart (BossPart|nil): the part if this shot disabled/destroyed it
+      stageEndReady (bool): true if the hidden end-of-track threshold was just met
 ]]
 function Boss:handleShot(shot)
     for _, id in ipairs(self.shotCheckOrder) do
         local part = self.parts[id]
-        -- disabled/destroyed parts let shots pass over (except non-targetable permanent blockers like core)
         local stopsShot = part.blocksShots and (part.state == 'active')
         if stopsShot and part:collidesShot(shot, self.x, self.y, self.scale) then
             if part.targetable then
+                -- Battle 2 secret lock: after 3rd part is disabled, remaining parts
+                -- secretly stop taking damage (still flash!) until pt4 begins playing
+                if self.secretDamageLock then
+                    part.hitFlashTimer = BOSS_HIT_FLASH_DURATION
+                    return true, true, nil, false
+                end
+
+                -- Battle 2 5th-part protection: the last remaining part can NEVER be
+                -- disabled so the screen-clear attack visibly interrupts the battle
+                if self.battleStage == 2 and self:getActiveStagePartCount() == 1 then
+                    part.hp = math.max(1, part.hp - (shot.damage or 1))
+                    part.hitFlashTimer = BOSS_HIT_FLASH_DURATION
+                    return true, true, nil, false
+                end
+
+                -- Hidden sync wait (Battles 1 & 3): when the LAST active part would hit 0 HP,
+                -- hold it at 1 HP so the player keeps visibly hitting/flashing it until the
+                -- current music clip ends, then break it cleanly on the downbeat!
+                local isLastStagePart = (self.battleStage == 1 or self.battleStage == 3)
+                    and (self:getActiveStagePartCount() == 1)
+                if isLastStagePart and (part.hp - (shot.damage or 1) <= 0) then
+                    part.hp = 1
+                    part.hitFlashTimer = BOSS_HIT_FLASH_DURATION
+                    local firstTrigger = (self.pendingFinalPart == nil)
+                    self.pendingFinalPart = part
+                    return true, true, nil, firstTrigger
+                end
+
                 local justDisabled = part:takeHit(shot.damage)
                 if justDisabled then
                     part.blocksShots = false
                     self:recomputeFireRateTarget()
-                    return true, true, part
+                    return true, true, part, false
                 end
-                return true, true, nil
+                return true, true, nil, false
             else
                 -- blocked without taking damage (e.g. Body in Battle 1, or Core)
-                return true, false, nil
+                return true, false, nil, false
             end
         end
     end
-    return false, false, nil
+    return false, false, nil, false
 end
 
 function Boss:collidesPlayer(player)

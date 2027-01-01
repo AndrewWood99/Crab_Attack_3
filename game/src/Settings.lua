@@ -37,12 +37,7 @@ function Settings:getSfxVolume()
 end
 
 function Settings:applyAudio()
-    if not gSounds then return end
-    local musicVol = self:getMusicVolume()
-    if gSounds['title_music'] then
-        gSounds['title_music']:setVolume(musicVol)
-    end
-    if gSounds['battle_music'] then
-        gSounds['battle_music']:setVolume(musicVol)
+    if gMusic then
+        gMusic:setVolume(self:getMusicVolume())
     end
 end

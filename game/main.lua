@@ -27,7 +27,7 @@ function love.load()
 
     love.window.setTitle('Crab Attack 3')
 
-    -- initialize our 3:4 portrait virtual resolution (960x1280)
+    -- initialize our 4:3 arcade virtual resolution (960x720)
     push:setupScreen(VIRTUAL_WIDTH, VIRTUAL_HEIGHT, WINDOW_WIDTH, WINDOW_HEIGHT, {
         vsync = true,
         fullscreen = false,
@@ -86,14 +86,14 @@ function love.load()
     ]])
     gDamageShader = okDmg and dmgShader or nil
 
-    gSounds = {
-        ['title_music'] = love.audio.newSource('music/title.mp3', 'stream'),
-        -- 'static' decodes short battle loops into RAM so music:tell() has zero
-        -- streaming buffer lookahead and 3-2-1-GO! lands on the exact downbeat
-        ['battle_music'] = love.audio.newSource('music/battle_test.mp3', 'static')
-    }
-    gSounds['title_music']:setLooping(true)
-    gSounds['battle_music']:setLooping(true)
+    -- development event log (written to LOVE save directory: crab_attack_3/debug.log)
+    gLogger = Logger()
+
+    -- music manager handling all 8 stages, seamless loops, transitions, and beat sync
+    gMusic = MusicManager()
+
+    -- sound effects table (populated in Stage 11)
+    gSounds = {}
 
     -- player settings (difficulty + audio volumes)
     gSettings = Settings()
@@ -145,6 +145,7 @@ function love.mouse.wasPressed(button)
 end
 
 function love.update(dt)
+    gMusic:update(dt)
     gStateMachine:update(dt)
 
     -- reset per-frame input tables

@@ -17,8 +17,12 @@ require 'src/constants'
 
 -- core classes
 require 'src/Util'
+require 'src/Logger'
 require 'src/StateMachine'
 require 'src/Settings'
+require 'src/MusicManager'
+require 'src/Timeline'
+require 'src/DialogueBox'
 require 'src/Background'
 require 'src/Player'
 require 'src/Shot'
@@ -27,6 +31,7 @@ require 'src/BossPart'
 require 'src/Boss'
 require 'src/MenuUI'
 require 'src/VolumeControlsPanel'
+require 'src/DebugOverlay'
 
 -- game states
 require 'src/states/BaseState'

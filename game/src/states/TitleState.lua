@@ -12,18 +12,15 @@ TitleState = Class{__includes = BaseState}
 function TitleState:enter(params)
     self.background = (params and params.background) or Background()
 
-    if gSounds['title_music'] and not gSounds['title_music']:isPlaying() then
-        gSettings:applyAudio()
-        gSounds['title_music']:play()
+    if gMusic:getCurrentTrack() ~= 'title' then
+        gMusic:playLoop('title')
     end
 
     self.menu = MenuUI({
         {
             label = 'Start',
             onSelect = function()
-                if gSounds['title_music'] then
-                    gSounds['title_music']:stop()
-                end
+                gMusic:stopAll()
                 gStateMachine:change('play', { background = self.background })
             end
         },

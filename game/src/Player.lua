@@ -108,10 +108,6 @@ function Player:updateDeadDrift(dt)
     self.y = self.y + PLAYER_DEAD_DRIFT_SPEED * dt
 end
 
-function Player:isOffBottom()
-    return self.y > VIRTUAL_HEIGHT + 20
-end
-
 function Player:updateTimers(dt)
     self.blinkClock = self.blinkClock + dt
     if self.invulnTimer > 0 then
@@ -196,13 +192,13 @@ function Player:getDamageFraction()
     return 0.0
 end
 
-function Player:render()
+function Player:render(forceVisible)
     local dx = math.floor(self.x)
     local dy = math.floor(self.y)
 
-    -- blink ship during invincibility (not during Free Play shield-only blink)
-    local shipHiddenForBlink = (not self.dead) and (self.invulnTimer > 0) and (not self.permanentShield)
-        and (math.floor(self.blinkClock * 16) % 2 == 0)
+    -- blink ship during invincibility (always show ship if forceVisible, e.g. while paused/resuming)
+    local shipHiddenForBlink = (not forceVisible) and (not self.dead) and (self.invulnTimer > 0)
+        and (not self.permanentShield) and (math.floor(self.blinkClock * 16) % 2 == 0)
 
     if not shipHiddenForBlink then
         local dmgFrac = self:getDamageFraction()
@@ -224,7 +220,8 @@ function Player:render()
 
     -- visible shield outline around the player ship (hidden when dead)
     if self.hasShield and not self.dead then
-        local shieldHiddenForBlink = (self.shieldBlinkTimer > 0) and (math.floor(self.blinkClock * 20) % 2 == 0)
+        local shieldHiddenForBlink = (not forceVisible) and (self.shieldBlinkTimer > 0)
+            and (math.floor(self.blinkClock * 20) % 2 == 0)
         if not shieldHiddenForBlink then
             local cx = dx + self.width / 2
             local cy = dy + self.height / 2

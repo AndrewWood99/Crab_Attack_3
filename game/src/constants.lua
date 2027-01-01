@@ -7,6 +7,9 @@
     relative to VIRTUAL_WIDTH / VIRTUAL_HEIGHT so framing can be tuned freely.
 ]]
 
+-- build version shown in F1 debug overlay (bumped on every pushed update)
+BUILD_VERSION = '0.6.11'
+
 -- default window size (4:3 classic arcade/CRT landscape; resizable, F11 fullscreen)
 WINDOW_WIDTH = 960
 WINDOW_HEIGHT = 720
@@ -46,7 +49,8 @@ DEATH_POST_MUSIC_DELAY = 0.5    -- pause after music stops before Game Over pops
 DEATH_MIN_PITCH = 0.15          -- lowest pitch before stopping
 CONTINUE_SPINUP_DURATION = 2.0  -- seconds for reverse music spin-up to 100% speed
 CONTINUE_GO_IFRAMES = 1.0       -- continuing invincibility after GO! (Continue only, not Pause)
-BATTLE_BPM = 200                -- 32 primary beats per 9.60s First Crab Battle loop (0.30s/beat)
+BATTLE_BPM = 200                -- 32 primary beats per 9.60s battle loop (0.30s/beat)
+BEAT_DURATION = 60 / BATTLE_BPM -- seconds per primary beat (single source of truth)
 RESUME_SYNC_OFFSET = 0.0        -- optional audio-visual sync nudge in seconds (adjustable via [ / ] in F1 debug)
 
 -- boss sizing & sway (resolution-independent ratios based on native 773x602 crab art)
