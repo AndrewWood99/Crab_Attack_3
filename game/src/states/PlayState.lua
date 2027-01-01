@@ -172,6 +172,7 @@ end
 function PlayState:startBattleStage(battleNum)
     self.boss:setBattleStage(battleNum)
     self.boss:centerImmediately()
+    self.inFinalBlow = false
     self.shieldDropsThisStage = 0
     self.battle2Pt4Armed = false
     self.battle2FinalLoopArmed = false
@@ -235,6 +236,8 @@ function PlayState:onHiddenStageThreshold()
             if finalPart then
                 self:onPartDisabled(finalPart)
             end
+            self.inFinalBlow = true
+            self.boss:resetAttacks()
             self.dialogue:show('Crab', 'Nooo! This can\'t be!!!', 4.5)
             gMusic:playOnce('final_blow', function()
                 gStateMachine:change('title', { background = self.background })
@@ -421,13 +424,13 @@ end
 -- Update & Render
 -- =========================================================================
 
--- Updates live world entities (background, boss sway, in-flight shots, sparks, pickups).
+-- Updates live world entities (background, boss sway/attacks, in-flight shots, sparks, pickups).
 -- Called ONLY in live-battle phases ('playing', 'dying', 'game_over', 'continuing')—
 -- NEVER during 'cutscene' or 'battle_intro_beat' so the boss stays centered until Beat 2.
--- (Dev Stage 7 note: new boss attacks will only initiate when allowNewBossAttacks == true.)
-function PlayState:updateWorld(dt, allowPickupCollect)
+-- New boss attacks only initiate when allowNewBossAttacks == true (in-flight attacks always finish).
+function PlayState:updateWorld(dt, allowPickupCollect, allowNewBossAttacks)
     self.background:update(dt)
-    self.boss:update(dt, true)
+    self.boss:update(dt, true, allowNewBossAttacks == true, self.player)
     self.dialogue:update(dt)
 
     -- In-flight player shots still resolve impacts cleanly even after death
@@ -483,7 +486,7 @@ function PlayState:updateWorld(dt, allowPickupCollect)
 end
 
 function PlayState:updateDying(dt)
-    self:updateWorld(dt, false)
+    self:updateWorld(dt, false, false)
     self.player:updateDeadDrift(dt)
 
     self.deathTimer = self.deathTimer + dt
@@ -497,7 +500,7 @@ function PlayState:update(dt)
     self.debug:handleGlobalInput()
 
     if self.phase == 'game_over' then
-        self:updateWorld(dt, false)
+        self:updateWorld(dt, false, false)
         self.player:updateDeadDrift(dt)
         self.gameOverMenu:update(dt)
         return
@@ -525,14 +528,14 @@ function PlayState:update(dt)
         -- Hold ALL battle mechanics (no boss sway, no attacks, no shooting, no player movement)
         -- until MusicManager fires the exact Beat-2 downbeat callback.
         self.background:update(dt)
-        self.boss:update(dt, false)
+        self.boss:update(dt, false, false, self.player)
         return
     elseif self.phase == 'dying' then
         self:updateDying(dt)
         return
     elseif self.phase == 'continuing' then
         self.continueRiseTimer = self.continueRiseTimer + dt
-        self:updateWorld(dt, false)
+        self:updateWorld(dt, false, false)
         self.player:updateTimers(dt)
         self.player:setContinueRiseProgress(self.continueRiseTimer / CONTINUE_SPINUP_DURATION)
         return
@@ -541,7 +544,7 @@ function PlayState:update(dt)
         return
     elseif self.phase == 'cutscene' then
         self.background:update(dt)
-        self.boss:update(dt, false)
+        self.boss:update(dt, false, false, self.player)
         self.dialogue:update(dt)
         if self.timeline then
             self.timeline:update(gMusic:getTime(), function(cue)
@@ -574,9 +577,9 @@ function PlayState:update(dt)
         end
     end
 
-    self:updateWorld(dt, true)
+    self:updateWorld(dt, true, not self.inFinalBlow)
 
-    -- Boss contact damage (no invisible ceiling)
+    -- Boss contact, laser, and projectile damage (no invisible ceiling)
     self.playerTouchingBoss = self.boss:collidesPlayer(self.player)
     if self.playerTouchingBoss then
         self:handlePlayerHit()

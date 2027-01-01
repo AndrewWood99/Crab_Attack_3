@@ -40,6 +40,7 @@ function Boss:init(diffConfig)
     self.targetFireRateMultiplier = 1.0
 
     self:buildParts()
+    self.attacks = BossAttacks(self)
     self:setBattleStage(1)
 end
 
@@ -221,6 +222,15 @@ function Boss:setBattleStage(battleNum)
     self.fireRateMultiplier = 1.0
     self.targetFireRateMultiplier = 1.0
     self:recomputeFireRateTarget()
+    if self.attacks then
+        self.attacks:reset()
+    end
+end
+
+function Boss:resetAttacks()
+    if self.attacks then
+        self.attacks:reset()
+    end
 end
 
 function Boss:getStagePartIds()
@@ -256,7 +266,7 @@ function Boss:centerImmediately()
     self.x = self:getCenterX()
 end
 
-function Boss:update(dt, allowSway)
+function Boss:update(dt, allowSway, allowNewAttacks, player)
     if allowSway ~= false then
         -- consistent slow side-to-side sway with tunable edge overhang (active battle only)
         self.x = self.x + self.direction * BOSS_SWAY_SPEED * dt
@@ -272,7 +282,9 @@ function Boss:update(dt, allowSway)
         end
     end
 
-    -- smooth hover animation (25 Hz step, dt-driven)
+    -- Default idle hover animation (25 Hz step, dt-driven).
+    -- Active attacks in BossAttacks override individual part offsets/rotations below,
+    -- and smoothly resume default idle once each attack finishes.
     self.hoverTimer = self.hoverTimer + dt
     while self.hoverTimer >= 0.04 do
         self.hoverTimer = self.hoverTimer - 0.04
@@ -283,15 +295,22 @@ function Boss:update(dt, allowSway)
     local bodyOffY = -2 * BODY_HOVER[h]
     local bottomOffY = -3 * BOTTOM_HOVER[h]
 
+    self.parts.body.offsetX = 0
     self.parts.body.offsetY = bodyOffY
+    self.parts.core.offsetX = 0
     self.parts.core.offsetY = bodyOffY
+    self.parts.left_silo.offsetX = 0
     self.parts.left_silo.offsetY = bodyOffY
+    self.parts.right_silo.offsetX = 0
     self.parts.right_silo.offsetY = bodyOffY
+    self.parts.bottom.offsetX = 0
     self.parts.bottom.offsetY = bottomOffY
 
+    self.parts.right_arm.offsetX = 0
     self.parts.right_arm.offsetY = bodyOffY
     self.parts.right_arm.rotation = ARM_ROTATE[h] * -0.03
 
+    self.parts.left_arm.offsetX = 0
     self.parts.left_arm.offsetY = bodyOffY
     self.parts.left_arm.rotation = ARM_ROTATE[h] * 0.03
 
@@ -302,6 +321,11 @@ function Boss:update(dt, allowSway)
     self.parts.left_claw.offsetX = -HAND_X[h]
     self.parts.left_claw.offsetY = HAND_Y[h]
     self.parts.left_claw.rotation = HAND_ROTATE[h] * -0.025
+
+    -- Run attack state machines (overrides attacking limb poses & updates projectiles/laser)
+    if self.attacks then
+        self.attacks:update(dt, allowNewAttacks == true, player)
+    end
 
     -- smoothly ramp fire rate multiplier toward target
     local diff = self.targetFireRateMultiplier - self.fireRateMultiplier
@@ -402,10 +426,47 @@ function Boss:collidesPlayer(player)
             return true
         end
     end
+    if self.attacks and self.attacks:collidesPlayer(player) then
+        return true
+    end
     return false
 end
 
+function Boss:renderSwipeStrut(armPart, clawPart)
+    if not armPart or not clawPart or clawPart.state == 'destroyed' then return end
+    local distOffset = math.abs(clawPart.offsetX) + math.abs(clawPart.offsetY)
+    if distOffset < 35 then return end
+
+    local sx, sy = armPart:localToWorld(armPart.pivotX, armPart.pivotY, self.x, self.y, self.scale)
+    local wx, wy = clawPart:localToWorld(clawPart.pivotX, clawPart.pivotY, self.x, self.y, self.scale)
+    local angle = math.atan2(wy - sy, wx - sx)
+    local len = math.sqrt((wx - sx) * (wx - sx) + (wy - sy) * (wy - sy))
+    local segW = 26 * self.scale
+
+    love.graphics.push()
+    love.graphics.translate(sx, sy)
+    love.graphics.rotate(angle)
+    -- Dark steel outer hydraulic housing + inner metallic piston ridges matching V4 palette
+    love.graphics.setColor(0.20, 0.19, 0.25, 0.96)
+    love.graphics.rectangle('fill', 0, -segW * 0.5, len, segW, 6, 6)
+    love.graphics.setColor(0.42, 0.48, 0.58, 0.85)
+    love.graphics.rectangle('fill', 0, -segW * 0.22, len, segW * 0.44)
+    love.graphics.setColor(0.12, 0.11, 0.16, 1)
+    love.graphics.setLineWidth(2)
+    love.graphics.rectangle('line', 0, -segW * 0.5, len, segW, 6, 6)
+    for x = 22 * self.scale, len - 14 * self.scale, 22 * self.scale do
+        love.graphics.line(x, -segW * 0.5, x, segW * 0.5)
+    end
+    love.graphics.setLineWidth(1)
+    love.graphics.pop()
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 function Boss:render()
+    -- Telescoping mechanical arm struts keep swiping claws physically linked to the crab's shoulders
+    self:renderSwipeStrut(self.parts.right_arm, self.parts.right_claw)
+    self:renderSwipeStrut(self.parts.left_arm, self.parts.left_claw)
+
     for _, id in ipairs(self.drawOrder) do
         local part = self.parts[id]
         part:render(self.x, self.y, self.scale)
@@ -431,10 +492,18 @@ function Boss:render()
         self.parts.right_silo:renderRegionOverlay(self.x, self.y, self.scale)
     end
     self.parts.core:renderRegionOverlay(self.x, self.y, self.scale)
+
+    -- render active claw extensions, ice spikes, laser beam, and enemy projectiles
+    if self.attacks then
+        self.attacks:render()
+    end
 end
 
 function Boss:renderDebug()
     for _, part in pairs(self.parts) do
         part:renderDebug(self.x, self.y, self.scale)
+    end
+    if self.attacks then
+        self.attacks:renderDebug()
     end
 end

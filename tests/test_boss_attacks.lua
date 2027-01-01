@@ -1,0 +1,232 @@
+--[[
+    Crab Attack 3 — Automated Regression Tests for Boss Attacks (Stage 7)
+
+    Verifies:
+      1. Claws NEVER swipe at the same time (even across 60 seconds of active combat)
+      2. Bottom Center Shooter fires at its own independent pace (unaffected by disabled parts)
+      3. Right Claw laser rotates the claw to aim, anchors beam to palm bore (664, 471),
+         locks vector during arming/firing while crab sways, and hits player only when firing
+      4. Disabled claws (Battles 1 & 2) lose Laser / Ice Burst, keep simplified Swipe
+         with NO claw extension and NO ice spikes; destroyed claws (Battle 3) stop completely
+      5. When allowNewAttacks == false (death / game over), active attacks finish cleanly
+         and zero new attacks start
+
+    Run from repo root:  lua5.1 tests/test_boss_attacks.lua
+]]
+
+package.path = './game/?.lua;./game/lib/?.lua;' .. package.path
+
+Class = require 'lib/class'
+require 'src/constants'
+require 'src/Util'
+require 'src/EnemyProjectile'
+require 'src/LaserBeam'
+require 'src/BossPart'
+require 'src/BossAttacks'
+require 'src/Boss'
+
+local function mockImg(w, h)
+    return { getWidth = function() return w end, getHeight = function() return h end }
+end
+
+gTextures = {
+    boss_body = mockImg(773, 602),
+    boss_bottom = mockImg(773, 602),
+    boss_left_arm = mockImg(773, 602),
+    boss_left_hand = mockImg(773, 602),
+    boss_right_arm = mockImg(773, 602),
+    boss_right_hand = mockImg(773, 602),
+    boss_lights = {}
+}
+
+gSettings = {
+    difficulty = 'Standard',
+    getDifficultyConfig = function() return DIFFICULTY_CONFIG['Standard'] end
+}
+
+local function makeMockPlayer(x, y)
+    return {
+        x = x, y = y,
+        getHitbox = function(self) return self.x, self.y, PLAYER_HITBOX_RADIUS end
+    }
+end
+
+local function assertEq(actual, expected, msg)
+    if actual ~= expected then
+        error(string.format('FAIL [%s]: expected %s, got %s', msg, tostring(expected), tostring(actual)))
+    end
+end
+
+local function assertNear(actual, expected, tol, msg)
+    if math.abs(actual - expected) > tol then
+        error(string.format('FAIL [%s]: expected %.4f +/- %.4f, got %.4f', msg, expected, tol, actual))
+    end
+end
+
+local DT = 1 / 60
+
+-- Test 1: Claws NEVER swipe at the same time across 60 seconds of combat
+do
+    local boss = Boss(DIFFICULTY_CONFIG['Standard'])
+    local player = makeMockPlayer(480, 600)
+    local sawRightSwipe, sawLeftSwipe, sawLaser, sawBurst = false, false, false, false
+
+    for _ = 1, 3600 do
+        boss:update(DT, true, true, player)
+        local rSwipe = boss.attacks:isSwiping(boss.attacks.right)
+        local lSwipe = boss.attacks:isSwiping(boss.attacks.left)
+        if rSwipe and lSwipe then
+            error('FAIL [non-overlap]: both claws swiped simultaneously!')
+        end
+        if rSwipe then sawRightSwipe = true end
+        if lSwipe then sawLeftSwipe = true end
+        if boss.attacks.right.state == 'laser_fire' then sawLaser = true end
+        if boss.attacks.left.state == 'burst_pop' then sawBurst = true end
+    end
+
+    assertEq(sawRightSwipe, true, 'Right Claw performed swipe')
+    assertEq(sawLeftSwipe, true, 'Left Claw performed swipe')
+    assertEq(sawLaser, true, 'Right Claw fired laser')
+    assertEq(sawBurst, true, 'Left Claw performed ice burst')
+    print('PASS 1: All 4 claw attacks ran cleanly over 60s with ZERO simultaneous swipes')
+end
+
+-- Test 2: Bottom Shooter cadence is completely independent of disabled parts
+do
+    local function countOrangeShots(disableClaws)
+        local boss = Boss(DIFFICULTY_CONFIG['Standard'])
+        if disableClaws then
+            boss.parts.left_claw.state = 'disabled'
+            boss.parts.right_claw.state = 'disabled'
+            boss:recomputeFireRateTarget()
+            boss.fireRateMultiplier = boss.targetFireRateMultiplier -- fully ramped
+        end
+        local player = makeMockPlayer(480, 600)
+        local spawned = 0
+        local seen = {}
+        for _ = 1, 600 do -- 10 seconds
+            boss:update(DT, true, true, player)
+            for _, p in ipairs(boss.attacks.projectiles) do
+                if p.kind == 'orange_rhombus' and not seen[p] then
+                    seen[p] = true
+                    spawned = spawned + 1
+                end
+            end
+        end
+        return spawned
+    end
+
+    local normalCount = countOrangeShots(false)
+    local rampedCount = countOrangeShots(true)
+    assertEq(normalCount, rampedCount, 'bottom shooter cadence must not change when claws are disabled')
+    if normalCount < 5 then
+        error('FAIL [bottom shooter]: expected >=5 shots in 10s, got ' .. tostring(normalCount))
+    end
+    print(string.format('PASS 2: Bottom shooter fired %d orange rhombuses in 10s (identical with/without disabled claws)', normalCount))
+end
+
+-- Test 3: Right Claw rotates to aim; beam stays anchored to palm bore & locked angle as crab sways
+do
+    local boss = Boss(DIFFICULTY_CONFIG['Standard'])
+    local player = makeMockPlayer(240, 620) -- bottom-left so claw must rotate noticeably
+    boss.attacks:startRightLaser()
+
+    -- Aim phase
+    for _ = 1, math.floor(BOSS_LASER_AIM_TIME / DT) - 2 do
+        boss:update(DT, true, true, player)
+        assertEq(boss.attacks.laser:collidesPlayer(player), false, 'aiming line must not damage player')
+    end
+
+    -- Enter arming phase -> angle locks
+    for _ = 1, 10 do boss:update(DT, true, true, player) end
+    assertEq(boss.attacks.right.state, 'laser_arm', 'entered laser_arm')
+    local lockedAngle = boss.attacks.laser.angle
+    local lockedClawRot = boss.parts.right_claw.rotation
+    assertNear(lockedAngle, RIGHT_CLAW_BASE_ANGLE + lockedClawRot, 0.001, 'beam vector locked to claw rotation')
+
+    -- Move player far away during arming & verify angle stays locked while crab sways
+    local bossXBefore = boss.x
+    player.x = 850
+    for _ = 1, math.floor(BOSS_LASER_ARM_TIME / DT) + 5 do
+        boss:update(DT, true, true, player)
+    end
+    assertEq(boss.attacks.right.state, 'laser_fire', 'entered laser_fire')
+    assertNear(boss.attacks.laser.angle, lockedAngle, 0.001, 'beam angle stayed locked during arming & firing')
+    if math.abs(boss.x - bossXBefore) < 5 then
+        error('FAIL [laser sway]: expected crab to keep swaying while firing laser')
+    end
+    local boreX, boreY = boss.attacks:getRightClawBoreWorld()
+    assertNear(boss.attacks.laser.x, boreX, 0.01, 'beam origin anchored to palm bore X')
+    assertNear(boss.attacks.laser.y, boreY, 0.01, 'beam origin anchored to palm bore Y')
+
+    -- Place player directly on beam line during firing -> must collide!
+    local hitPlayer = makeMockPlayer(
+        boss.attacks.laser.x + math.cos(lockedAngle) * 200,
+        boss.attacks.laser.y + math.sin(lockedAngle) * 200
+    )
+    assertEq(boss.attacks.laser:collidesPlayer(hitPlayer), true, 'firing blue beam damages player on beam line')
+    print(string.format('PASS 3: Right claw laser anchored to palm bore (%.1f, %.1f), locked angle %.2f rad while swaying',
+        boreX, boreY, lockedAngle))
+end
+
+-- Test 4: Disabled claws lose laser/ice burst & extensions/ice spikes, keep simplified swipe;
+-- destroyed claws (Battle 3) never attack
+do
+    local boss = Boss(DIFFICULTY_CONFIG['Standard'])
+    boss.parts.right_claw.state = 'disabled'
+    boss.parts.left_claw.state = 'disabled'
+    boss.parts.bottom.state = 'disabled'
+    local player = makeMockPlayer(480, 600)
+
+    local sawRSwipe, sawLSwipe = false, false
+    for _ = 1, 1800 do -- 30s
+        boss:update(DT, true, true, player)
+        if boss.attacks.right.state == 'laser_aim' or boss.attacks.right.state == 'laser_fire' then
+            error('FAIL [disabled right]: disabled right claw must NOT use laser!')
+        end
+        if boss.attacks.left.state == 'burst_charge' or boss.attacks.left.state == 'burst_pop' then
+            error('FAIL [disabled left]: disabled left claw must NOT use ice burst!')
+        end
+        if boss.attacks.right.extensionAmt > 0.01 then
+            error('FAIL [disabled right]: disabled right claw swipe must NOT show extension!')
+        end
+        if boss.attacks.left.iceGrowth > 0.01 or #boss.attacks.projectiles > 0 then
+            error('FAIL [disabled left]: disabled claws & bottom must NOT spawn ice spikes or shots!')
+        end
+        if boss.attacks:isSwiping(boss.attacks.right) then sawRSwipe = true end
+        if boss.attacks:isSwiping(boss.attacks.left) then sawLSwipe = true end
+    end
+    assertEq(sawRSwipe, true, 'disabled right claw still performs simplified swipe')
+    assertEq(sawLSwipe, true, 'disabled left claw still performs simplified swipe')
+
+    -- Battle 3 destroyed claws must not attack at all
+    boss:setBattleStage(3)
+    boss.parts.right_claw.state = 'destroyed'
+    boss.parts.left_claw.state = 'destroyed'
+    boss.parts.bottom.state = 'destroyed'
+    for _ = 1, 600 do
+        boss:update(DT, true, true, player)
+        assertEq(boss.attacks.right.state, 'idle', 'destroyed right claw stays idle')
+        assertEq(boss.attacks.left.state, 'idle', 'destroyed left claw stays idle')
+    end
+    print('PASS 4: Disabled claws keep simplified swipe only (no laser/burst/spikes/extension); destroyed claws stay idle')
+end
+
+-- Test 5: When allowNewAttacks == false (death / game over), in-flight attack finishes and no new attacks start
+do
+    local boss = Boss(DIFFICULTY_CONFIG['Standard'])
+    local player = makeMockPlayer(480, 600)
+    boss.attacks:startRightSwipe(true)
+    boss.attacks.left.cooldown = 0.05
+    boss.attacks.bottomTimer = 0.05
+
+    for _ = 1, 300 do -- 5s with allowNewAttacks = false
+        boss:update(DT, true, false, player)
+        assertEq(boss.attacks.left.state, 'idle', 'left claw must NOT start new attack when allowNewAttacks=false')
+        assertEq(#boss.attacks.projectiles, 0, 'bottom shooter must NOT fire when allowNewAttacks=false')
+    end
+    assertEq(boss.attacks.right.state, 'idle', 'in-flight right swipe finished cleanly back to idle')
+    print('PASS 5: In-flight attacks finish cleanly while allowNewAttacks=false starts zero new attacks')
+end
+
+print('ALL 5 BOSS ATTACK REGRESSION TESTS PASSED!')

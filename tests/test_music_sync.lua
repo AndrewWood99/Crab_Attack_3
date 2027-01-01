@@ -310,7 +310,11 @@ do
         difficulty = 'Standard',
         getDifficultyConfig = function() return { bossHpScale = 1.0, attackRateScale = 1.0 } end
     }
+    require 'src/Util'
+    require 'src/EnemyProjectile'
+    require 'src/LaserBeam'
     require 'src/BossPart'
+    require 'src/BossAttacks'
     require 'src/Boss'
 
     activeMocks = {}
