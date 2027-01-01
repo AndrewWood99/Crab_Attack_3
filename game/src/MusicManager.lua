@@ -415,12 +415,37 @@ function MusicManager:update(dt)
     if self.mode == 'slowdown' then
         self.slowdownTimer = self.slowdownTimer + dt
         local t = math.min(1, self.slowdownTimer / math.max(0.01, self.slowdownDuration))
+        local pitch = self.slowdownStartPitch + (DEATH_MIN_PITCH - self.slowdownStartPitch) * t
+        self.currentPitch = math.max(DEATH_MIN_PITCH, pitch)
+        local volMult = t > 0.75 and (1 - (t - 0.75) / 0.25) or 1.0
+        local targetVol = self.volume * math.max(0, volMult)
+
+        -- If a short battle clip reaches its end mid-slowdown, seamlessly roll into the next
+        -- clip at the current slowing pitch so the slowdown never cuts out abruptly
+        -- (without firing queued stage transitions while dying/paused!).
+        if t < 1 and not self.currentSource:isPlaying() and self.loopSequence then
+            local nextKey = self:getNextClipKey()
+            local nextSrc = nextKey and self.sources[nextKey]
+            if nextSrc then
+                if self.sequence and #self.sequence > 0 then
+                    self.seqIndex = (self.seqIndex < #self.sequence) and (self.seqIndex + 1) or 1
+                end
+                self.currentKey = nextKey
+                self.currentSource = nextSrc
+                self.currentSource:stop()
+                self.currentSource:setLooping(false)
+                self.currentSource:setPitch(self.currentPitch)
+                self.currentSource:setVolume(targetVol)
+                self.currentSource:play()
+                if gLogger then
+                    gLogger:log('MUSIC', 'slowdown rolled seamlessly into ' .. tostring(nextKey))
+                end
+            end
+        end
+
         if self.currentSource:isPlaying() then
-            local pitch = self.slowdownStartPitch + (DEATH_MIN_PITCH - self.slowdownStartPitch) * t
-            self.currentPitch = math.max(DEATH_MIN_PITCH, pitch)
             self.currentSource:setPitch(self.currentPitch)
-            local volMult = t > 0.75 and (1 - (t - 0.75) / 0.25) or 1.0
-            self.currentSource:setVolume(self.volume * math.max(0, volMult))
+            self.currentSource:setVolume(targetVol)
         end
         if t >= 1 then
             self.currentSource:stop()

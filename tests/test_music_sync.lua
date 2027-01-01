@@ -415,4 +415,44 @@ do
         pausedAt, resumedAt))
 end
 
+-- Test 10: Dying or pausing right near the end of a 9.6s battle clip (e.g. 9.50s)
+-- seamlessly rolls into the next clip during slowdown (never cuts out abruptly!)
+-- and does NOT fire any queued stage transition until resumed.
+do
+    activeMocks = {}
+    local mm = MusicManager()
+    mm:playAlternating({ 'battle2_pt2', 'battle2_pt3' })
+    local pt4Fired = false
+    mm:queueTransition(function()
+        pt4Fired = true
+        mm:playLoop('battle2_pt4')
+    end)
+
+    -- Advance right up to 9.50s (only 0.10s left in battle2_pt2!)
+    for _ = 1, 570 do step(mm, DT) end
+    assertNear(mm:getTime(), 9.50, 0.05, 'near end of battle2_pt2')
+
+    mm:startSlowdown(DEATH_SLOWDOWN_DURATION)
+
+    -- Check every frame during the slowdown (before the final frame): audio MUST stay playing!
+    local totalFrames = math.floor(DEATH_SLOWDOWN_DURATION / DT)
+    local cutOutEarly = false
+    for f = 1, totalFrames - 2 do
+        step(mm, DT)
+        if not mm.currentSource:isPlaying() then
+            cutOutEarly = true
+            break
+        end
+    end
+    assertEq(cutOutEarly, false, 'slowdown must NOT cut out early across a clip boundary')
+    assertEq(mm:getCurrentTrack(), 'battle2_pt3', 'slowdown rolled seamlessly into battle2_pt3')
+    assertEq(pt4Fired, false, 'queued transition must NOT fire during slowdown')
+
+    -- Finish the slowdown
+    for _ = 1, 10 do step(mm, DT) end
+    assertEq(mm.mode, 'stopped', 'slowdown ended cleanly in stopped mode')
+    assertEq(pt4Fired, false, 'queued transition still held while stopped')
+    print('PASS 10: Slowdown at 9.50s rolled seamlessly across clip boundary without cutting out')
+end
+
 print('ALL MUSIC SYNC REGRESSION TESTS PASSED!')

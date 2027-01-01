@@ -372,6 +372,12 @@ function PlayState:beginDeathSequence()
     self.phase = 'dying'
     self.deathTimer = 0
     self.goBannerTimer = 0
+    if gLogger then
+        gLogger:log('DEATH', string.format(
+            'player died (track=%s, pos=%.2fs, queued=%s)',
+            gMusic:getCurrentTrack(), gMusic:getTime(), tostring(gMusic:hasQueuedTransition())
+        ))
+    end
     gMusic:startSlowdown(DEATH_SLOWDOWN_DURATION)
 end
 
