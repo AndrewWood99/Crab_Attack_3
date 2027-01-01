@@ -393,15 +393,23 @@ function MusicManager:update(dt)
         self.currentSource:setVolume(self.volume)
         local dur = self:getDuration()
         local pos = self.currentSource:tell() or 0
-
+        local isLoopResume = (self.spinupTargetPos == nil)
         local target = self.spinupTargetPos or dur
-        local ended = (not self.currentSource:isPlaying()) or (pos >= target - 0.015)
-        local remaining = ended and 0 or ((target - pos) + RESUME_SYNC_OFFSET)
 
-        if remaining <= 0 then
+        local done
+        if isLoopResume then
+            -- wait until the tail clip actually finishes playing its last sample,
+            -- matching Stage 5's exact downbeat timing
+            done = (not self.currentSource:isPlaying())
+        else
+            done = (not self.currentSource:isPlaying()) or (pos >= target - 0.005)
+        end
+
+        local remaining = done and 0 or math.max(0.001, (target - pos) + RESUME_SYNC_OFFSET)
+
+        if done or (not isLoopResume and remaining <= 0) then
             self.countdownLabel = nil
             self.mode = 'normal'
-            local isLoopResume = (self.spinupTargetPos == nil)
             self.spinupTargetPos = nil
             local cb = self.onGoCallback
             self.onGoCallback = nil
@@ -422,11 +430,9 @@ function MusicManager:update(dt)
         return
     end
 
-    -- Normal mode: check for seamless clip end (for non-natively-looped sequences/one-shots)
+    -- Normal mode: advance cleanly the moment the current clip finishes playing
     if self.mode == 'normal' and not self.currentSource:isLooping() then
-        local dur = self:getDuration()
-        local pos = self.currentSource:tell() or 0
-        if (not self.currentSource:isPlaying()) or (dur > 0 and pos >= dur - 0.012) then
+        if not self.currentSource:isPlaying() then
             self:advanceNextClip()
         end
     end
