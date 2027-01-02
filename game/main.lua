@@ -53,7 +53,7 @@ function love.load()
         ['boss_left_hand'] = love.graphics.newImage('graphics/boss/LeftHand.png'),
         ['boss_right_arm'] = love.graphics.newImage('graphics/boss/RightArm.png'),
         ['boss_right_hand'] = love.graphics.newImage('graphics/boss/RightHand.png'),
-        ['boss_arm_extension'] = love.graphics.newImage('graphics/boss/ArmExtension.png'),
+        ['boss_arm_extend'] = love.graphics.newImage('graphics/boss/LeftArmExtend.png'),
         ['boss_lights'] = {}
     }
 

@@ -432,55 +432,84 @@ function Boss:collidesPlayer(player)
     return false
 end
 
--- Continuous collinear telescopic extension emerging straight out of the end of
--- RightArm.png / LeftArm.png using the pixel-authentic ArmExtension.png sprite strip.
--- Clips cleanly via a reusable Quad (zero per-frame allocations) so armored segments
--- slide out smoothly without stretching.
-function Boss:renderArmExtension(armPart, clawPart, armNaturalLen, wristLocalX, wristLocalY, flipY)
+-- LeftArmExtend.png geometry (305x354: wrist end at bottom-left, shoulder end at top-right)
+local ARM_EXT_WRIST_X = 19
+local ARM_EXT_WRIST_Y = 331
+local ARM_EXT_DX = 288 - 19
+local ARM_EXT_DY = 53 - 331
+local ARM_EXT_MAX_LEN = math.sqrt(ARM_EXT_DX * ARM_EXT_DX + ARM_EXT_DY * ARM_EXT_DY)
+local ARM_EXT_UX = ARM_EXT_DX / ARM_EXT_MAX_LEN
+local ARM_EXT_UY = ARM_EXT_DY / ARM_EXT_MAX_LEN
+local ARM_EXT_VX = -ARM_EXT_UY
+local ARM_EXT_VY =  ARM_EXT_UX
+local ARM_EXT_LEFT_BACK_ANGLE = math.atan2(ARM_EXT_DY, ARM_EXT_DX)      -- wrist -> shoulder (~ -45.9 deg)
+local ARM_EXT_RIGHT_BACK_ANGLE = math.atan2(ARM_EXT_DY, -ARM_EXT_DX)    -- mirrored wrist -> shoulder (~ -134.1 deg)
+
+-- Draws Andrew's LeftArmExtend.png (mirrored for Right Arm) locked to the claw's wrist so
+-- the entire arm slides smoothly OUT of the crab's body (behind Body.png) as the claw extends,
+-- and retracts back INTO the body. A reusable 4-vertex Mesh clips cleanly along the arm's
+-- own axis inside the shoulder socket so the tucked tail never pokes out the top of Body.png
+-- (and works cleanly on push's Canvas without requiring a stencil buffer).
+function Boss:renderExtendingArm(armPart, clawPart, wristLocalX, wristLocalY, mirrored)
     if not armPart or not clawPart or clawPart.state == 'destroyed' then return end
+
+    local extImg = gTextures['boss_arm_extend']
+    if not extImg then
+        armPart:render(self.x, self.y, self.scale)
+        return
+    end
 
     local sx, sy = armPart:localToWorld(armPart.pivotX, armPart.pivotY, self.x, self.y, self.scale)
     local wx, wy = clawPart:localToWorld(wristLocalX, wristLocalY, self.x, self.y, self.scale)
-    local dx = wx - sx
-    local dy = wy - sy
-    local totalLen = math.sqrt(dx * dx + dy * dy)
-    local naturalScaledLen = armNaturalLen * self.scale
+    local dx = sx - wx
+    local dy = sy - wy
+    local dist = math.sqrt(dx * dx + dy * dy)
+    local backAngle = math.atan2(dy, dx)
 
-    -- If claw is within natural arm reach (idle, pull-back windup, etc.), existing arm sprite covers it!
-    if totalLen <= naturalScaledLen + 4 then return end
+    local baseBackAngle = mirrored and ARM_EXT_RIGHT_BACK_ANGLE or ARM_EXT_LEFT_BACK_ANGLE
+    local rot = backAngle - baseBackAngle
+    local scaleX = mirrored and -self.scale or self.scale
 
-    local angle = math.atan2(dy, dx)
-    -- Overlap slightly inside the arm tube mouth so the telescopic seam is invisible
-    local overlap = 24 * self.scale
-    local startDist = math.max(0, naturalScaledLen - overlap)
-    local extLen = totalLen - startDist
-    local ex = sx + math.cos(angle) * startDist
-    local ey = sy + math.sin(angle) * startDist
+    local imgW, imgH = extImg:getWidth(), extImg:getHeight()
+    -- Clip smoothly inside the shoulder socket (38 native px behind shoulder pivot, inside Body.png)
+    local visLen = clamp(dist / self.scale + 38, 24, ARM_EXT_MAX_LEN)
+    local startBack = -18
+    local halfW = 46
 
-    local extImg = gTextures['boss_arm_extension']
-    if extImg then
-        local imgW, imgH = extImg:getWidth(), extImg:getHeight()
-        local srcLen = math.min(imgW, extLen / self.scale)
-        if not self.armExtQuad then
-            self.armExtQuad = love.graphics.newQuad(0, 0, srcLen, imgH, imgW, imgH)
-        else
-            self.armExtQuad:setViewport(0, 0, srcLen, imgH)
-        end
-        local scaleY = flipY and -self.scale or self.scale
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(extImg, self.armExtQuad, ex, ey, angle, self.scale, scaleY, 0, imgH * 0.5)
+    local function makeVert(along, across)
+        local tx = ARM_EXT_WRIST_X + along * ARM_EXT_UX + across * ARM_EXT_VX
+        local ty = ARM_EXT_WRIST_Y + along * ARM_EXT_UY + across * ARM_EXT_VY
+        return { tx - ARM_EXT_WRIST_X, ty - ARM_EXT_WRIST_Y, tx / imgW, ty / imgH, 1, 1, 1, 1 }
     end
+
+    local verts = {
+        makeVert(startBack, -halfW),
+        makeVert(startBack,  halfW),
+        makeVert(visLen,     halfW),
+        makeVert(visLen,    -halfW)
+    }
+
+    if not self.armExtMesh then
+        self.armExtMesh = love.graphics.newMesh(verts, 'fan', 'stream')
+        self.armExtMesh:setTexture(extImg)
+    else
+        self.armExtMesh:setVertices(verts)
+    end
+
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(self.armExtMesh, wx, wy, rot, scaleX, self.scale)
 end
 
 function Boss:render()
-    -- Continuous telescopic extensions draw right beneath the existing arm sprites
-    -- so armored segments slide straight out of the ends of RightArm.png / LeftArm.png
-    self:renderArmExtension(self.parts.right_arm, self.parts.right_claw, RIGHT_ARM_NATURAL_LEN, RIGHT_CLAW_WRIST_X, RIGHT_CLAW_WRIST_Y, false)
-    self:renderArmExtension(self.parts.left_arm, self.parts.left_claw, LEFT_ARM_NATURAL_LEN, LEFT_CLAW_WRIST_X, LEFT_CLAW_WRIST_Y, true)
-
     for _, id in ipairs(self.drawOrder) do
         local part = self.parts[id]
-        part:render(self.x, self.y, self.scale)
+        if id == 'right_arm' then
+            self:renderExtendingArm(part, self.parts.right_claw, RIGHT_CLAW_WRIST_X, RIGHT_CLAW_WRIST_Y, true)
+        elseif id == 'left_arm' then
+            self:renderExtendingArm(part, self.parts.left_claw, LEFT_CLAW_WRIST_X, LEFT_CLAW_WRIST_Y, false)
+        else
+            part:render(self.x, self.y, self.scale)
+        end
 
         -- animated lights on the bottom shooter while it is active
         if id == 'bottom' and part.state == 'active' then
