@@ -294,37 +294,52 @@ do
     print('PASS 6: Swipe telegraph pause, open right claw (swipe + laser), and shoulder-anchored collinear arm verified')
 end
 
--- Test 7: Intelligent swipe targeting — claws NEVER swipe at empty air on the opposite side;
--- they DO swipe when the player is on their side of the crab
+-- Test 7: Intelligent swipe targeting — Right Claw & disabled Left Claw never swipe at empty
+-- opposite side; active Left Claw CAN Ice Swipe when player is on the right (flinging shards
+-- across the screen) while still NEVER swiping at the same time as Right Claw!
 do
     -- 7a. Player parked far LEFT (x = 90): Right Claw must NEVER swipe; Left Claw DOES swipe
     local boss = Boss(DIFFICULTY_CONFIG['Standard'])
     local leftPlayer = makeMockPlayer(90, 600)
     local leftSwiped, rightSwiped = false, false
     for _ = 1, 1200 do -- 20s
-        boss:update(DT, false, true, leftPlayer) -- keep boss centered so player stays cleanly on left
+        boss:update(DT, false, true, leftPlayer)
         if boss.attacks:isSwiping(boss.attacks.left) then leftSwiped = true end
         if boss.attacks:isSwiping(boss.attacks.right) then rightSwiped = true end
     end
     assertEq(leftSwiped, true, 'Left Claw swiped when player was on left side')
     assertEq(rightSwiped, false, 'Right Claw must NOT swipe when player is far on the left side')
 
-    -- 7b. Player parked far RIGHT (x = 870): Left Claw must NEVER swipe; Right Claw DOES swipe
+    -- 7b. Player parked far RIGHT (x = 870) with ACTIVE claws: both Right Claw AND active Left Claw
+    --     (Ice Swipe) can swipe, and they NEVER overlap!
     boss:resetAttacks()
     local rightPlayer = makeMockPlayer(870, 600)
     leftSwiped, rightSwiped = false, false
+    for _ = 1, 1800 do -- 30s
+        boss:update(DT, false, true, rightPlayer)
+        local lS = boss.attacks:isSwiping(boss.attacks.left)
+        local rS = boss.attacks:isSwiping(boss.attacks.right)
+        if lS and rS then error('FAIL [7b]: active left & right claws overlapped swipes!') end
+        if lS then leftSwiped = true end
+        if rS then rightSwiped = true end
+    end
+    assertEq(rightSwiped, true, 'Right Claw swiped when player was on right side')
+    assertEq(leftSwiped, true, 'Active Left Claw CAN Ice Swipe when player is on right side')
+
+    -- 7c. Player parked far RIGHT (x = 870) with DISABLED Left Claw: Left Claw must NOT swipe at empty air
+    boss:resetAttacks()
+    boss.parts.left_claw.state = 'disabled'
+    leftSwiped = false
     for _ = 1, 1200 do
         boss:update(DT, false, true, rightPlayer)
         if boss.attacks:isSwiping(boss.attacks.left) then leftSwiped = true end
-        if boss.attacks:isSwiping(boss.attacks.right) then rightSwiped = true end
     end
-    assertEq(rightSwiped, true, 'Right Claw swiped when player was on right side')
-    assertEq(leftSwiped, false, 'Left Claw must NOT swipe when player is far on the right side')
-    print('PASS 7: Intelligent player-side swipe targeting verified (never swipes at empty side)')
+    assertEq(leftSwiped, false, 'Disabled Left Claw must NOT swipe when player is far on the right side')
+    print('PASS 7: Intelligent swipe targeting verified (active Left Ice Swipe works cross-screen; disabled & Right never swipe empty air)')
 end
 
--- Test 8: Left Claw ice swipe keeps ice spikes attached through acceleration, then breaks all 5
--- off at once on deceleration (rawT >= 0.65) flying forward along the swing inertia (vx > 0)
+-- Test 8: Left Claw ice swipe keeps ice spikes attached well into deceleration, then breaks all 5
+-- off at once right before farthest extension (rawT >= 0.78) flying forward along swing inertia (vx > 0)
 do
     local boss = Boss(DIFFICULTY_CONFIG['Standard'])
     local player = makeMockPlayer(200, 600)
@@ -340,10 +355,10 @@ do
         local l = boss.attacks.left
         if l.state == 'swipe_strike' then
             local rawT = l.timer / BOSS_SWIPE_STRIKE_TIME
-            if rawT < 0.60 and #boss.attacks.projectiles > 0 then
+            if rawT < 0.74 and #boss.attacks.projectiles > 0 then
                 brokeOffEarly = true
             end
-            if rawT >= 0.65 and not brokeOffAtDecel and #boss.attacks.projectiles > 0 then
+            if rawT >= 0.78 and not brokeOffAtDecel and #boss.attacks.projectiles > 0 then
                 brokeOffAtDecel = true
                 spikeCountOnBreak = #boss.attacks.projectiles
                 assertEq(l.iceGrowth, 0, 'attached ice crystals disappear on break-off')
@@ -355,11 +370,11 @@ do
         if l.state == 'idle' then break end
     end
 
-    assertEq(brokeOffEarly, false, 'ice spikes stayed attached during early acceleration')
-    assertEq(brokeOffAtDecel, true, 'ice spikes broke off at deceleration point (rawT >= 0.65)')
+    assertEq(brokeOffEarly, false, 'ice spikes stayed attached through acceleration & early deceleration')
+    assertEq(brokeOffAtDecel, true, 'ice spikes broke off late in deceleration before farthest extension (rawT >= 0.78)')
     assertEq(spikeCountOnBreak, 5, 'all 5 ice spikes detached together on inertia snap')
     assertEq(allForward, true, 'broken-off ice spikes flew forward (+X) along swing inertia')
-    print('PASS 8: Left Claw ice swipe inertia break-off verified (attached until decel, all 5 fly forward)')
+    print('PASS 8: Left Claw ice swipe late inertia break-off verified (attached until rawT>=0.78, all 5 fly forward)')
 end
 
 print('ALL 8 BOSS ATTACK REGRESSION TESTS PASSED!')

@@ -584,19 +584,19 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks, player)
 
         l.cooldown = l.cooldown - dt
         if l.cooldown <= 0 then
-            local canSwipe = self:canStartSwipe(self.right) and self:isPlayerOnSide('left', player)
+            local swipeSlotFree = self:canStartSwipe(self.right)
             if claw.state == 'active' then
-                -- Swipe only when the player is actually on the left side (never swipe at nothing);
-                -- otherwise trigger Ice Burst to cover the playfield!
-                if canSwipe and l.lastKind ~= 'swipe' then
+                -- Active Left Claw's Ice Swipe flings shards across the screen, so it can swipe
+                -- even when the player is on the right side (just never at the same time as Right Claw!)
+                if swipeSlotFree and l.lastKind ~= 'swipe' then
                     self:startLeftSwipe(true)
-                elseif canSwipe and math.random() < 0.45 then
+                elseif swipeSlotFree and math.random() < 0.45 then
                     self:startLeftSwipe(true)
                 else
                     self:startLeftBurst()
                 end
-            elseif canSwipe then
-                -- Disabled claw (Battles 1 & 2): simplified swipe only when player is on left side
+            elseif swipeSlotFree and self:isPlayerOnSide('left', player) then
+                -- Disabled claw (no ice shards): simplified swipe only when player is on left side
                 self:startLeftSwipe(false)
             else
                 l.cooldown = 0.25
@@ -652,18 +652,16 @@ function BossAttacks:updateLeftClaw(dt, allowNewAttacks, player)
 
         self:applyLeftPose(0, 0)
 
-        -- Ice stays attached to the claw through acceleration, then breaks off all at once
-        -- right as the swipe begins to decelerate near full extension (rawT >= 0.65),
-        -- flying forward along the claw's actual swing inertia vector!
+        -- Ice stays attached well into deceleration, then snaps off cleanly just before
+        -- farthest extension (rawT >= 0.78), flying forward on swing inertia!
         if l.withIce and claw.state == 'active' then
             if l.swipeSpikesFired == 0 then
                 l.iceGrowth = 1.0
-                if rawT >= 0.65 then
+                if rawT >= 0.78 then
                     l.swipeSpikesFired = 1
                     l.iceGrowth = 0
                     local velX = l.offX - prevOffX
                     local velY = l.offY - prevOffY
-                    -- Forward inertia tangent along the swing (slight downward arc into lower playfield)
                     local swingAngle = (math.abs(velX) + math.abs(velY) > 0.01)
                         and math.atan2(velY, velX) or 0.08
                     self:spawnLeftSwipeInertiaSpikes(swingAngle)
