@@ -432,11 +432,11 @@ function Boss:collidesPlayer(player)
     return false
 end
 
--- LeftArmExtend.png geometry (305x354: wrist end at bottom-left, shoulder end at top-right)
+-- LeftArmExtend.png geometry (506x585, 693px long: wrist at bottom-left, shoulder at top-right)
 local ARM_EXT_WRIST_X = 19
-local ARM_EXT_WRIST_Y = 331
-local ARM_EXT_DX = 288 - 19
-local ARM_EXT_DY = 53 - 331
+local ARM_EXT_WRIST_Y = 562
+local ARM_EXT_DX = 489 - 19
+local ARM_EXT_DY = 53 - 562
 local ARM_EXT_MAX_LEN = math.sqrt(ARM_EXT_DX * ARM_EXT_DX + ARM_EXT_DY * ARM_EXT_DY)
 local ARM_EXT_UX = ARM_EXT_DX / ARM_EXT_MAX_LEN
 local ARM_EXT_UY = ARM_EXT_DY / ARM_EXT_MAX_LEN
